@@ -33,7 +33,9 @@ public:
     Ref<Buffer> createBuffer(BufferType type, u32 usage, u64 size, void* data = nullptr);
     Ref<Texture> createTexture(const TextureData& textureData);
     Ref<Texture> createTexture(const HdrTextureData& textureData);
-    Ref<RenderTarget> createRenderTarget(RenderTargetType type, GraphicsDataFormat format, u32 width, u32 height);
+    Ref<Texture> createTexture(GraphicsDataFormat format, TextureType textureType, uvec3 extent, u32 arrayLength = 1);
+    Ref<RenderTarget> createRenderTarget(RenderTargetType type, GraphicsDataFormat format, TextureType textureType,
+                                         uvec3 extent, u32 arrayLength = 1);
     ShaderModule createShaderModule(std::string_view name, const u8* sourceCode, u64 sourceCodeLength);
     ShaderModule createShaderModule(std::string_view name, std::string& sourceString);
     CompiledShaderModule compileAndLinkShaderModules(const std::map<ShaderStage, ShaderInput>& inputs);

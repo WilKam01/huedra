@@ -298,6 +298,17 @@ append_glob_recurse_files(ADDITIONAL_SOURCES
 
 target_sources(huedra PRIVATE ${ADDITIONAL_SOURCES})
 
+# Define compiler flags and macros for different build types
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_compile_definitions(huedra PRIVATE -DDEBUG)
+elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
+    target_compile_definitions(huedra PRIVATE -DNDEBUG)
+elseif(CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
+    target_compile_definitions(huedra PRIVATE -DNDEBUG)
+elseif(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+    target_compile_definitions(huedra PRIVATE -DDEBUG)
+endif()
+
 if(WIN32)
   # Copy dependency DLLs
   add_custom_target(copy_dlls ALL

@@ -38,6 +38,10 @@ public:
         {
             T s, t;
         };
+        struct
+        {
+            T width, height;
+        };
     };
 
     T operator[](u64 index) const { return data[index]; }
@@ -110,7 +114,7 @@ using vec2 = Vec2<f32>;
 using ivec2 = Vec2<i32>;
 using uvec2 = Vec2<u32>;
 using bvec2 = Vec2<bool>;
-using dvec2 = Vec2<f64>;
+using f64vec2 = Vec2<f64>;
 
 using i8vec2 = Vec2<i8>;
 using u8vec2 = Vec2<u8>;

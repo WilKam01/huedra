@@ -316,7 +316,7 @@ void WaylandConfig::relativePointerHandleMotion(void* data, zwp_relative_pointer
                                                 u32 utime_lo, wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t dx_unaccel,
                                                 wl_fixed_t dy_unaccel)
 {
-    global::input.setMouseDelta(ivec2(wl_fixed_to_int(dx_unaccel), wl_fixed_to_int(dy_unaccel)));
+    global::input.setMouseDelta(ivec2(wl_fixed_to_double(dx_unaccel), wl_fixed_to_double(dy_unaccel)));
 }
 
 void WaylandConfig::keyboardKeymap(void* data, wl_keyboard* wl_keyboard, u32 format, i32 fd, u32 size) { close(fd); }

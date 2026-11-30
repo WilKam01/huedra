@@ -33,7 +33,9 @@ public:
     Buffer* createBuffer(BufferType type, BufferUsageFlags usage, u64 size, void* data) override;
     Texture* createTexture(const TextureData& textureData) override;
     Texture* createTexture(const HdrTextureData& textureData) override;
-    RenderTarget* createRenderTarget(RenderTargetType type, GraphicsDataFormat format, u32 width, u32 height) override;
+    Texture* createTexture(GraphicsDataFormat format, TextureType textureType, uvec4 extent) override;
+    RenderTarget* createRenderTarget(RenderTargetType type, GraphicsDataFormat format, TextureType textureType,
+                                     uvec4 extent) override;
 
     void removeBuffer(Buffer* buffer) override;
     void removeTexture(Texture* texture) override;
@@ -63,6 +65,10 @@ private:
     static void transitionImageLayout(VkCommandBuffer commandBuffer, VkImage image, VkFormat format,
                                       VkImageLayout oldLayout, VkImageLayout newLayout, VkAccessFlags srcAccessMask,
                                       VkAccessFlags dstAccessMask, VkPipelineStageFlags srcStageMask,
+                                      VkPipelineStageFlags dstStageMask);
+
+    static void transitionImageLayout(VkCommandBuffer commandBuffer, VulkanTexture& texture, TextureView view,
+                                      VkImageLayout newLayout, VkAccessFlags dstAccessMask,
                                       VkPipelineStageFlags dstStageMask);
 
     Instance m_instance;

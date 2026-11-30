@@ -10,10 +10,9 @@ namespace huedra {
 void VulkanRenderTarget::init(Device& device, VulkanSwapchain& swapchain, VkFormat format, VkExtent2D extent)
 {
     RenderTarget::init(swapchain.renderDepth() ? RenderTargetType::COLOR_AND_DEPTH : RenderTargetType::COLOR,
-                       converter::convertVkFormat(format), extent.width, extent.height);
+                       converter::convertVkFormat(format), uvec3(extent.width, extent.height, 1));
     m_device = &device;
     m_swapchain = &swapchain;
-    m_extent = extent;
 
     vkGetSwapchainImagesKHR(m_device->getLogical(), m_swapchain->get(), &m_imageCount, nullptr);
     std::vector<VkImage> images(m_imageCount);
@@ -23,27 +22,27 @@ void VulkanRenderTarget::init(Device& device, VulkanSwapchain& swapchain, VkForm
 
     if (swapchain.renderDepth())
     {
-        m_depthTexture.init(device, TextureType::DEPTH, GraphicsDataFormat::UNDEFINED, extent.width, extent.height,
-                            m_imageCount, *this);
+        m_depthTexture.init(device, TextureCategory::DEPTH, GraphicsDataFormat::UNDEFINED, TextureType::TEX_2D,
+                            uvec4(extent.width, extent.height, 1, 1), m_imageCount, this);
     }
 }
 
-void VulkanRenderTarget::init(Device& device, RenderTargetType type, GraphicsDataFormat format, u32 width, u32 height)
+void VulkanRenderTarget::init(Device& device, RenderTargetType type, GraphicsDataFormat format, TextureType textureType,
+                              uvec4 extent)
 {
-    RenderTarget::init(type, format, width, height);
+    RenderTarget::init(type, format, uvec3(extent.width, extent.height, extent.depth));
     m_device = &device;
     m_swapchain = nullptr;
-    m_extent = {.width = width, .height = height};
     m_imageCount = GraphicsManager::MAX_FRAMES_IN_FLIGHT;
 
     if (type == RenderTargetType::COLOR || type == RenderTargetType::COLOR_AND_DEPTH)
     {
-        m_texture.init(device, TextureType::COLOR, format, width, height, m_imageCount, *this);
+        m_texture.init(device, TextureCategory::COLOR, format, textureType, extent, m_imageCount, this);
     }
     if (type == RenderTargetType::DEPTH || type == RenderTargetType::COLOR_AND_DEPTH)
     {
-        m_depthTexture.init(device, TextureType::DEPTH, GraphicsDataFormat::UNDEFINED, width, height, m_imageCount,
-                            *this);
+        m_depthTexture.init(device, TextureCategory::DEPTH, GraphicsDataFormat::UNDEFINED, textureType, extent,
+                            m_imageCount, this);
     }
 }
 

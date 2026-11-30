@@ -3,7 +3,7 @@
 #include "huedra/core/log.hpp"
 #include "huedra/math/matrix.hpp"
 
-namespace huedra {
+namespace huedra::math {
 
 // Determinant
 
@@ -16,9 +16,9 @@ constexpr T determinant(const Matrix<T, 2, 2>& matrix)
 template <typename T>
 constexpr T determinant(const Matrix<T, 3, 3>& matrix)
 {
-    Matrix<T, 2, 2> a({{matrix(1, 1), matrix(2, 1), matrix(1, 2), matrix(2, 2)}});
-    Matrix<T, 2, 2> b({{matrix(1, 0), matrix(2, 0), matrix(1, 2), matrix(2, 2)}});
-    Matrix<T, 2, 2> c({{matrix(1, 0), matrix(2, 0), matrix(1, 1), matrix(2, 1)}});
+    Matrix<T, 2, 2> a(std::to_array({matrix(1, 1), matrix(2, 1), matrix(1, 2), matrix(2, 2)}));
+    Matrix<T, 2, 2> b(std::to_array({matrix(1, 0), matrix(2, 0), matrix(1, 2), matrix(2, 2)}));
+    Matrix<T, 2, 2> c(std::to_array({matrix(1, 0), matrix(2, 0), matrix(1, 1), matrix(2, 1)}));
 
     return matrix(0, 0) * determinant(a) - matrix(0, 1) * determinant(b) + matrix(0, 2) * determinant(c);
 }
@@ -26,14 +26,14 @@ constexpr T determinant(const Matrix<T, 3, 3>& matrix)
 template <typename T>
 constexpr T determinant(const Matrix<T, 4, 4>& matrix)
 {
-    Matrix<T, 3, 3> a({{matrix(1, 1), matrix(2, 1), matrix(3, 1), matrix(1, 2), matrix(2, 2), matrix(3, 2),
-                        matrix(1, 3), matrix(2, 3), matrix(3, 3)}});
-    Matrix<T, 3, 3> b({{matrix(1, 0), matrix(2, 0), matrix(3, 0), matrix(1, 2), matrix(2, 2), matrix(3, 2),
-                        matrix(1, 3), matrix(2, 3), matrix(3, 3)}});
-    Matrix<T, 3, 3> c({{matrix(1, 0), matrix(2, 0), matrix(3, 0), matrix(1, 1), matrix(2, 1), matrix(3, 1),
-                        matrix(1, 3), matrix(2, 3), matrix(3, 3)}});
-    Matrix<T, 3, 3> d({{matrix(1, 0), matrix(2, 0), matrix(3, 0), matrix(1, 1), matrix(2, 1), matrix(3, 1),
-                        matrix(1, 2), matrix(2, 2), matrix(3, 2)}});
+    Matrix<T, 3, 3> a(std::to_array({matrix(1, 1), matrix(2, 1), matrix(3, 1), matrix(1, 2), matrix(2, 2), matrix(3, 2),
+                                     matrix(1, 3), matrix(2, 3), matrix(3, 3)}));
+    Matrix<T, 3, 3> b(std::to_array({matrix(1, 0), matrix(2, 0), matrix(3, 0), matrix(1, 2), matrix(2, 2), matrix(3, 2),
+                                     matrix(1, 3), matrix(2, 3), matrix(3, 3)}));
+    Matrix<T, 3, 3> c(std::to_array({matrix(1, 0), matrix(2, 0), matrix(3, 0), matrix(1, 1), matrix(2, 1), matrix(3, 1),
+                                     matrix(1, 3), matrix(2, 3), matrix(3, 3)}));
+    Matrix<T, 3, 3> d(std::to_array({matrix(1, 0), matrix(2, 0), matrix(3, 0), matrix(1, 1), matrix(2, 1), matrix(3, 1),
+                                     matrix(1, 2), matrix(2, 2), matrix(3, 2)}));
 
     return matrix(0, 0) * determinant(a) - matrix(0, 1) * determinant(b) + matrix(0, 2) * determinant(c) -
            matrix(0, 3) * determinant(d);
@@ -56,15 +56,15 @@ constexpr Matrix<T, C, R> transpose(const Matrix<T, R, C>& matrix)
     return ret;
 }
 
-// Invert
+// Inverse
 
 template <typename T>
-constexpr Matrix<T, 2, 2> invert(const Matrix<T, 2, 2>& matrix)
+constexpr Matrix<T, 2, 2> inverse(const Matrix<T, 2, 2>& matrix)
 {
     T det = determinant(matrix);
-    if (abs(det) < std::numeric_limits<T>::epsilon())
+    if (!std::isfinite(T(1) / det))
     {
-        log::func::error("Could not invert 2x2 matrix, determinant = 0");
+        log::func::error("Could not inverse 2x2 matrix, determinant = 0");
         return matrix;
     }
 
@@ -72,12 +72,12 @@ constexpr Matrix<T, 2, 2> invert(const Matrix<T, 2, 2>& matrix)
 }
 
 template <typename T>
-constexpr Matrix<T, 3, 3> invert(const Matrix<T, 3, 3>& matrix)
+constexpr Matrix<T, 3, 3> inverse(const Matrix<T, 3, 3>& matrix)
 {
     T det = determinant(matrix);
-    if (abs(det) < std::numeric_limits<T>::epsilon())
+    if (!std::isfinite(T(1) / det))
     {
-        log::func::error("Could not invert 3x3 matrix, determinant = 0");
+        log::func::error("Could not inverse 3x3 matrix, determinant = 0");
         return matrix;
     }
 
@@ -98,15 +98,8 @@ constexpr Matrix<T, 3, 3> invert(const Matrix<T, 3, 3>& matrix)
 }
 
 template <typename T>
-constexpr Matrix<T, 4, 4> invert(const Matrix<T, 4, 4>& matrix)
+constexpr Matrix<T, 4, 4> inverse(const Matrix<T, 4, 4>& matrix)
 {
-    T det = determinant(matrix);
-    if (abs(det) < std::numeric_limits<T>::epsilon())
-    {
-        log::func::error("Could not invert 4x4 matrix, determinant = 0");
-        return matrix;
-    }
-
     Matrix<T, 4, 4> adj;
     for (u64 row = 0; row < 4; ++row)
     {
@@ -135,7 +128,16 @@ constexpr Matrix<T, 4, 4> invert(const Matrix<T, 4, 4>& matrix)
         }
     }
 
-    return adj / det;
+    // Reuse the already-computed cofactors from row 0 (stored in col 0 of adj)
+    T det = matrix(0, 0) * adj(0, 0) + matrix(0, 1) * adj(1, 0) + matrix(0, 2) * adj(2, 0) + matrix(0, 3) * adj(3, 0);
+
+    if (!std::isfinite(T(1) / det))
+    {
+        log::func::error("Could not inverse 4x4 matrix, determinant = 0");
+        return matrix;
+    }
+
+    return adj * (T(1) / det);
 }
 
-} // namespace huedra
+} // namespace huedra::math

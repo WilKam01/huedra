@@ -517,8 +517,6 @@ HdrTextureData loadRadianceHdr(std::string_view path, TexelChannelFormat desired
                 log::func::error("{}: Could not convert COLORCORR to vec3: {}", path, val);
             }
         }
-
-        log::func::debug("Variable: {}, value: {}", var, val);
     }
 
     if (!foundFormat)

@@ -20,8 +20,8 @@ public:
     MetalTexture& operator=(MetalTexture&& rhs) = default;
 
     void init(id<MTLDevice> device, id<MTLCommandQueue> commandQueue, const TextureData& data); // Static texture
-    void init(id<MTLDevice> device, MetalRenderTarget* renderTarget, TextureType type, GraphicsDataFormat format,
-              u32 width, u32 height, u32 imageCount); // Render target texture
+    void init(id<MTLDevice> device, MetalRenderTarget* renderTarget, TextureCategory category,
+              GraphicsDataFormat format, u32 width, u32 height, u32 imageCount); // Render target texture
     void cleanup();
 
     id<MTLTexture> get() const { return m_textures[getIndex()]; }

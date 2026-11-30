@@ -39,7 +39,7 @@ void VulkanSwapchain::aquireNextImage()
         vkAcquireNextImageKHR(m_device->getLogical(), m_swapchain, UINT64_MAX,
                               m_imageAvailableSemaphores[m_semaphoreIndex], VK_NULL_HANDLE, &m_imageIndex);
 
-    if (result == VK_ERROR_OUT_OF_DATE_KHR || m_window->getScreenSize() != m_renderTarget.getSize())
+    if (result == VK_ERROR_OUT_OF_DATE_KHR || m_window->getScreenSize() != m_renderTarget.getExtent2D())
     {
         m_needsRecreation = true;
     }

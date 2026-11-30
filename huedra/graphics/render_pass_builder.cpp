@@ -2,6 +2,7 @@
 #include "huedra/core/constants.hpp"
 #include "huedra/core/log.hpp"
 #include "huedra/graphics/pipeline_data.hpp"
+#include "huedra/graphics/render_context.hpp"
 #include "huedra/graphics/render_target.hpp"
 
 namespace huedra {
@@ -61,12 +62,21 @@ RenderPassBuilder& RenderPassBuilder::setClearRenderTargets(bool clearRenderTarg
     return *this;
 }
 
-RenderPassBuilder& RenderPassBuilder::addResource(ResourceAccessType access, Ref<Buffer> buffer,
-                                                  ShaderStage shaderStage)
+RenderPassBuilder& RenderPassBuilder::addResource(ResourceAccessType access, ShaderStage shaderStage,
+                                                  Ref<Buffer> buffer)
 {
     if (!buffer.valid())
     {
         log::func::error("Buffer invalid");
+        return *this;
+    }
+
+    if ((m_type == RenderPassType::COMPUTE && shaderStage != ShaderStage::COMPUTE) ||
+        (m_type == RenderPassType::GRAPHICS && shaderStage == ShaderStage::COMPUTE))
+    {
+        log::func::error("Incorrect shader stage ({}) provided for render pass ({})",
+                         ShaderStageNames[static_cast<u32>(shaderStage)],
+                         RENDER_PASS_TYPE_NAMES[static_cast<u32>(m_type)]);
         return *this;
     }
 
@@ -89,12 +99,75 @@ RenderPassBuilder& RenderPassBuilder::addResource(ResourceAccessType access, Ref
     return *this;
 }
 
-RenderPassBuilder& RenderPassBuilder::addResource(ResourceAccessType access, Ref<Texture> texture,
-                                                  ShaderStage shaderStage)
+RenderPassBuilder& RenderPassBuilder::addResource(ResourceAccessType access, ShaderStage shaderStage,
+                                                  Ref<Texture> texture)
 {
     if (!texture.valid())
     {
         log::func::error("Texture invalid");
+        return *this;
+    }
+
+    TextureView view;
+    view.type = texture->getType();
+    view.arrayOffset = 0;
+    switch (view.type)
+    {
+    case TextureType::TEX_1D:
+    case TextureType::TEX_2D:
+    case TextureType::TEX_3D:
+        view.arrayLength = 1;
+        break;
+    case TextureType::TEX_1D_ARRAY:
+    case TextureType::TEX_2D_ARRAY:
+        view.arrayLength = texture->getArrayLength();
+        break;
+    case TextureType::TEX_CUBE:
+        view.arrayLength = 6;
+        break;
+    case TextureType::TEX_CUBE_ARRAY:
+        view.arrayLength = 6 * texture->getArrayLength();
+        break;
+    default:
+        break;
+    }
+
+    return addResource(access, shaderStage, texture, view);
+}
+
+RenderPassBuilder& RenderPassBuilder::addResource(ResourceAccessType access, ShaderStage shaderStage,
+                                                  Ref<Texture> texture, TextureType viewType)
+{
+    if (!texture.valid())
+    {
+        log::func::error("Texture invalid");
+        return *this;
+    }
+
+    std::optional<TextureView> view = validateView(viewType, texture);
+    if (!view.has_value())
+    {
+        return *this;
+    }
+
+    return addResource(access, shaderStage, texture, view.value());
+}
+
+RenderPassBuilder& RenderPassBuilder::addResource(ResourceAccessType access, ShaderStage shaderStage,
+                                                  Ref<Texture> texture, TextureView view)
+{
+    if (!texture.valid())
+    {
+        log::func::error("Texture invalid");
+        return *this;
+    }
+
+    if ((m_type == RenderPassType::COMPUTE && shaderStage != ShaderStage::COMPUTE) ||
+        (m_type == RenderPassType::GRAPHICS && shaderStage == ShaderStage::COMPUTE))
+    {
+        log::func::error("Incorrect shader stage ({}) provided for render pass ({})",
+                         ShaderStageNames[static_cast<u32>(shaderStage)],
+                         RENDER_PASS_TYPE_NAMES[static_cast<u32>(m_type)]);
         return *this;
     }
 
@@ -103,6 +176,14 @@ RenderPassBuilder& RenderPassBuilder::addResource(ResourceAccessType access, Ref
     reference.shaderStage = shaderStage;
     reference.texture = texture.get();
     reference.type = RenderPassReference::Type::TEXTURE;
+
+    // Validate view
+    std::optional<TextureView> validatedView = validateView(view, texture);
+    if (!validatedView.has_value())
+    {
+        return *this;
+    }
+    reference.textureView = validatedView.value();
 
     if (access == ResourceAccessType::READ || access == ResourceAccessType::READ_WRITE)
     {
@@ -118,6 +199,71 @@ RenderPassBuilder& RenderPassBuilder::addResource(ResourceAccessType access, Ref
 }
 
 RenderPassBuilder& RenderPassBuilder::addRenderTarget(Ref<RenderTarget> renderTarget, vec3 clearColor)
+{
+    if (!renderTarget.valid() || !renderTarget->isAvailable())
+    {
+        log::func::error("Render target not available");
+        return *this;
+    }
+
+    Ref<Texture> texture = renderTarget->getColorTexture();
+    if (!renderTarget->usesColor())
+    {
+        texture = renderTarget->getDepthTexture();
+    }
+
+    TextureView view;
+    view.type = texture->getType();
+    view.arrayOffset = 0;
+    switch (view.type)
+    {
+    case TextureType::TEX_1D:
+    case TextureType::TEX_2D:
+    case TextureType::TEX_3D:
+        view.arrayLength = 1;
+        break;
+    case TextureType::TEX_1D_ARRAY:
+    case TextureType::TEX_2D_ARRAY:
+        view.arrayLength = texture->getArrayLength();
+        break;
+    case TextureType::TEX_CUBE:
+        view.arrayLength = 6;
+        break;
+    case TextureType::TEX_CUBE_ARRAY:
+        view.arrayLength = 6 * texture->getArrayLength();
+        break;
+    default:
+        break;
+    }
+
+    return addRenderTarget(renderTarget, view, clearColor);
+}
+
+RenderPassBuilder& RenderPassBuilder::addRenderTarget(Ref<RenderTarget> renderTarget, TextureType viewType,
+                                                      vec3 clearColor)
+{
+    if (!renderTarget.valid() || !renderTarget->isAvailable())
+    {
+        log::func::error("Render target not available");
+        return *this;
+    }
+
+    Ref<Texture> texture = renderTarget->getColorTexture();
+    if (!renderTarget->usesColor())
+    {
+        texture = renderTarget->getDepthTexture();
+    }
+
+    std::optional<TextureView> view = validateView(viewType, texture);
+    if (!view.has_value())
+    {
+        return *this;
+    }
+
+    return addRenderTarget(renderTarget, view.value(), clearColor);
+}
+
+RenderPassBuilder& RenderPassBuilder::addRenderTarget(Ref<RenderTarget> renderTarget, TextureView view, vec3 clearColor)
 {
     if (!renderTarget.valid() || !renderTarget->isAvailable())
     {
@@ -146,7 +292,19 @@ RenderPassBuilder& RenderPassBuilder::addRenderTarget(Ref<RenderTarget> renderTa
         }
     }
 
-    m_renderTargets.push_back({.target = renderTarget, .clearColor = clearColor});
+    Ref<Texture> texture = renderTarget->getColorTexture();
+    if (!renderTarget->usesColor())
+    {
+        texture = renderTarget->getDepthTexture();
+    }
+
+    std::optional<TextureView> validatedView = validateView(view, texture);
+    if (!validatedView.has_value())
+    {
+        return *this;
+    }
+
+    m_renderTargets.push_back({.target = renderTarget, .view = validatedView.value(), .clearColor = clearColor});
     return *this;
 }
 
@@ -181,6 +339,297 @@ u64 RenderPassBuilder::generateHash()
     }
 
     return hash;
+}
+
+std::optional<TextureView> RenderPassBuilder::validateView(TextureType viewType, Ref<Texture> texture)
+{
+    TextureView view;
+    view.type = viewType;
+    view.arrayOffset = 0;
+    switch (texture->getType())
+    {
+    case TextureType::TEX_1D:
+    case TextureType::TEX_2D:
+    case TextureType::TEX_3D:
+        if (texture->getType() != viewType)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(viewType)]);
+            return std::nullopt;
+        }
+        view.arrayLength = 1;
+        break;
+    case TextureType::TEX_1D_ARRAY:
+        if (viewType != TextureType::TEX_1D && viewType != TextureType::TEX_1D_ARRAY)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(viewType)]);
+            return std::nullopt;
+        }
+        view.arrayLength = texture->getArrayLength();
+
+        if (viewType == TextureType::TEX_1D)
+        {
+            log::func::warn("Viewing {} as {} without specifying array element, defaulting to 0",
+                            TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                            TEXTURE_TYPE_NAMES[static_cast<u32>(viewType)]);
+
+            view.arrayOffset = 0;
+            view.arrayLength = 1;
+        }
+        break;
+    case TextureType::TEX_2D_ARRAY:
+        if (viewType != TextureType::TEX_2D && viewType != TextureType::TEX_2D_ARRAY)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(viewType)]);
+            return std::nullopt;
+        }
+        view.arrayLength = texture->getArrayLength();
+
+        if (viewType == TextureType::TEX_2D)
+        {
+            log::func::warn("Viewing {} as {} without specifying array element, defaulting to 0",
+                            TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                            TEXTURE_TYPE_NAMES[static_cast<u32>(viewType)]);
+
+            view.arrayOffset = 0;
+            view.arrayLength = 1;
+        }
+        break;
+    case TextureType::TEX_CUBE:
+        if (viewType != TextureType::TEX_CUBE && viewType != TextureType::TEX_2D &&
+            viewType != TextureType::TEX_2D_ARRAY)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(viewType)]);
+            return std::nullopt;
+        }
+        view.arrayLength = 6;
+
+        if (viewType == TextureType::TEX_2D)
+        {
+            log::func::warn("Viewing {} as {} without specifying array element, defaulting to 0",
+                            TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                            TEXTURE_TYPE_NAMES[static_cast<u32>(viewType)]);
+
+            view.arrayOffset = 0;
+            view.arrayLength = 1;
+        }
+        break;
+    case TextureType::TEX_CUBE_ARRAY:
+        if (viewType != TextureType::TEX_CUBE_ARRAY && viewType != TextureType::TEX_CUBE &&
+            viewType != TextureType::TEX_2D && viewType != TextureType::TEX_2D_ARRAY)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(viewType)]);
+            return std::nullopt;
+        }
+        view.arrayLength = 6 * texture->getArrayLength();
+
+        if (viewType != TextureType::TEX_CUBE_ARRAY)
+        {
+            log::func::warn("Viewing {} as {} without specifying array element, defaulting to 0",
+                            TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                            TEXTURE_TYPE_NAMES[static_cast<u32>(viewType)]);
+
+            view.arrayOffset = 0;
+            view.arrayLength = 1;
+        }
+        view.arrayLength = 6 * texture->getArrayLength();
+        break;
+    default:
+        break;
+    }
+
+    return view;
+}
+
+std::optional<TextureView> RenderPassBuilder::validateView(TextureView view, Ref<Texture> texture)
+{
+    switch (texture->getType())
+    {
+    case TextureType::TEX_1D:
+    case TextureType::TEX_2D:
+    case TextureType::TEX_3D:
+        if (texture->getType() != view.type)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(view.type)]);
+            return std::nullopt;
+        }
+
+        view.arrayOffset = 0;
+        view.arrayLength = 1;
+        break;
+    case TextureType::TEX_1D_ARRAY:
+        if (view.type != TextureType::TEX_1D && view.type != TextureType::TEX_1D_ARRAY)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(view.type)]);
+            return std::nullopt;
+        }
+
+        if (view.type == TextureType::TEX_1D_ARRAY)
+        {
+            if (view.arrayOffset + view.arrayLength > texture->getArrayLength())
+            {
+                log::func::error(
+                    "Incompatible texture view type, array range (offset={}, length={}) outside of {} length: {}",
+                    view.arrayOffset, view.arrayLength, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                    texture->getArrayLength());
+                return std::nullopt;
+            }
+        }
+        else
+        {
+            if (view.arrayOffset >= texture->getArrayLength())
+            {
+                log::func::error("Incompatible texture view type, array range (offset={}) outside of {} length: {}",
+                                 view.arrayOffset, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                                 texture->getArrayLength());
+                return std::nullopt;
+            }
+            view.arrayLength = 1;
+        }
+        break;
+    case TextureType::TEX_2D_ARRAY:
+        if (view.type != TextureType::TEX_2D && view.type != TextureType::TEX_2D_ARRAY)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(view.type)]);
+            return std::nullopt;
+        }
+
+        if (view.type == TextureType::TEX_2D_ARRAY)
+        {
+            if (view.arrayOffset + view.arrayLength > texture->getArrayLength())
+            {
+                log::func::error(
+                    "Incompatible texture view type, array range (offset={}, length={}) outside of {} length: {}",
+                    view.arrayOffset, view.arrayLength, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                    texture->getArrayLength());
+                return std::nullopt;
+            }
+        }
+        else
+        {
+            if (view.arrayOffset >= texture->getArrayLength())
+            {
+                log::func::error("Incompatible texture view type, array range (offset={}) outside of {} length: {}",
+                                 view.arrayOffset, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                                 texture->getArrayLength());
+                return std::nullopt;
+            }
+            view.arrayLength = 1;
+        }
+        break;
+    case TextureType::TEX_CUBE:
+        if (view.type != TextureType::TEX_CUBE && view.type != TextureType::TEX_2D &&
+            view.type != TextureType::TEX_2D_ARRAY)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(view.type)]);
+            return std::nullopt;
+        }
+
+        if (view.type == TextureType::TEX_2D_ARRAY)
+        {
+            if (view.arrayOffset + view.arrayLength > texture->getArrayLength())
+            {
+                log::func::error(
+                    "Incompatible texture view type, array range (offset={}, length={}) outside of {} length: {}",
+                    view.arrayOffset, view.arrayLength, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                    texture->getArrayLength());
+                return std::nullopt;
+            }
+        }
+        else if (view.type == TextureType::TEX_2D)
+        {
+            if (view.arrayOffset >= texture->getArrayLength())
+            {
+                log::func::error("Incompatible texture view type, array range (offset={}) outside of {} length: {}",
+                                 view.arrayOffset, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                                 texture->getArrayLength());
+                return std::nullopt;
+            }
+            view.arrayLength = 1;
+        }
+        else if (view.type == TextureType::TEX_CUBE)
+        {
+            view.arrayOffset = 0;
+            view.arrayLength = 6;
+        }
+        break;
+    case TextureType::TEX_CUBE_ARRAY:
+        if (view.type != TextureType::TEX_CUBE_ARRAY && view.type != TextureType::TEX_CUBE &&
+            view.type != TextureType::TEX_2D && view.type != TextureType::TEX_2D_ARRAY)
+        {
+            log::func::error("Incompatible texture view type, {} can't be represented as a {}",
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                             TEXTURE_TYPE_NAMES[static_cast<u32>(view.type)]);
+            return std::nullopt;
+        }
+
+        if (view.type == TextureType::TEX_CUBE_ARRAY)
+        {
+            if (view.arrayOffset + view.arrayLength > texture->getArrayLength() / 6)
+            {
+                log::func::error(
+                    "Incompatible texture view type, array range (offset={}, length={}) outside of {} length: {}",
+                    view.arrayOffset, view.arrayLength, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                    texture->getArrayLength() / 6);
+                return std::nullopt;
+            }
+        }
+        else if (view.type == TextureType::TEX_2D_ARRAY)
+        {
+            if (view.arrayOffset + view.arrayLength > texture->getArrayLength())
+            {
+                log::func::error(
+                    "Incompatible texture view type, array range (offset={}, length={}) outside of {} length: {}",
+                    view.arrayOffset, view.arrayLength, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                    texture->getArrayLength());
+                return std::nullopt;
+            }
+        }
+        else if (view.type == TextureType::TEX_CUBE)
+        {
+            if (view.arrayOffset + 6 > texture->getArrayLength())
+            {
+                log::func::error("Incompatible texture view type, array range (offset={} + 6) outside of {} length: {}",
+                                 view.arrayOffset, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                                 texture->getArrayLength());
+                return std::nullopt;
+            }
+            view.arrayLength = 6;
+        }
+        else if (view.type == TextureType::TEX_2D)
+        {
+            if (view.arrayOffset >= texture->getArrayLength())
+            {
+                log::func::error("Incompatible texture view type, array range (offset={}) outside of {} length: {}",
+                                 view.arrayOffset, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+                                 texture->getArrayLength());
+                return std::nullopt;
+            }
+            view.arrayLength = 1;
+        }
+        break;
+    default:
+        break;
+    }
+
+    return view;
 }
 
 } // namespace huedra

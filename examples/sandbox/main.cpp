@@ -150,8 +150,8 @@ int main()
     for (auto& gBuffer : gBuffers)
     {
         gBuffer = global::graphicsManager.createRenderTarget(
-            RenderTargetType::COLOR_AND_DEPTH, window->getRenderTarget()->getFormat(),
-            window->getRenderTarget()->getWidth(), window->getRenderTarget()->getHeight());
+            RenderTargetType::COLOR_AND_DEPTH, window->getRenderTarget()->getFormat(), TextureType::TEX_2D,
+            window->getRenderTarget()->getExtent());
     }
 
     PipelineBuilder computeBuilder;
@@ -163,7 +163,8 @@ int main()
         renderContext.bindTexture(gBuffers[1]->getColorTexture(), "gBuffers.normal");
         renderContext.bindTexture(gBuffers[2]->getColorTexture(), "gBuffers.albedo");
         renderContext.bindTexture(window->getRenderTarget()->getColorTexture(), "outputTexture");
-        renderContext.dispatch(window->getRenderTarget()->getWidth(), window->getRenderTarget()->getHeight(), 1);
+        renderContext.dispatch(window->getRenderTarget()->getExtent().width,
+                               window->getRenderTarget()->getExtent().height, 1);
     };
 
     struct alignas(16) TextData
@@ -288,7 +289,7 @@ int main()
 
     vec3 eye(0.0f, 0.0f, 12.0f);
     vec3 rot(0.0f);
-    uvec2 windowRenderTargetSize{window->getRenderTarget()->getSize()};
+    uvec2 windowRenderTargetSize{window->getRenderTarget()->getExtent2D()};
     while (global::windowManager.update())
     {
         global::timer.update();
@@ -389,16 +390,16 @@ int main()
         if (window.valid() && window->getRenderTarget()->isAvailable())
         {
             // Window resized, need to recreate gBuffers
-            if (windowRenderTargetSize != window->getRenderTarget()->getSize())
+            if (windowRenderTargetSize != window->getRenderTarget()->getExtent2D())
             {
                 for (auto& gBuffer : gBuffers)
                 {
                     global::graphicsManager.removeRenderTarget(gBuffer);
                     gBuffer = global::graphicsManager.createRenderTarget(
-                        RenderTargetType::COLOR_AND_DEPTH, window->getRenderTarget()->getFormat(),
-                        window->getRenderTarget()->getWidth(), window->getRenderTarget()->getHeight());
+                        RenderTargetType::COLOR_AND_DEPTH, window->getRenderTarget()->getFormat(), TextureType::TEX_2D,
+                        window->getRenderTarget()->getExtent());
                 }
-                windowRenderTargetSize = window->getRenderTarget()->getSize();
+                windowRenderTargetSize = window->getRenderTarget()->getExtent2D();
 
                 fontInfo.projection =
                     math::ortho(vec2(0.0f, static_cast<f32>(window->getScreenSize().x)),
@@ -409,8 +410,8 @@ int main()
             RenderPassBuilder renderPass;
             builder.setPrimitive(PrimitiveType::LINE, PrimitiveLayout::TRIANGLE_LIST);
             renderPass.init(RenderPassType::GRAPHICS)
-                .addResource(ResourceAccessType::READ, viewProjBuffer, ShaderStage::VERTEX)
-                .addResource(ResourceAccessType::READ, texture, ShaderStage::FRAGMENT)
+                .addResource(ResourceAccessType::READ, ShaderStage::VERTEX, viewProjBuffer)
+                .addResource(ResourceAccessType::READ, ShaderStage::FRAGMENT, texture)
                 .setClearRenderTargets(true, global::input.isKeyActive(KeyToggles::CAPS_LOCK)
                                                  ? RenderTargetType::DEPTH
                                                  : RenderTargetType::COLOR_AND_DEPTH)
@@ -427,14 +428,14 @@ int main()
             renderGraph.addPass("GBuffer Pass #2", renderPass);
 
             renderPass.init(RenderPassType::COMPUTE)
-                .addResource(ResourceAccessType::READ, lightBuffer, ShaderStage::COMPUTE)
-                .addResource(ResourceAccessType::WRITE, window->getRenderTarget()->getColorTexture(),
-                             ShaderStage::COMPUTE)
+                .addResource(ResourceAccessType::READ, ShaderStage::COMPUTE, lightBuffer)
+                .addResource(ResourceAccessType::WRITE, ShaderStage::COMPUTE,
+                             window->getRenderTarget()->getColorTexture())
                 .setPipeline(computeBuilder)
                 .setCommands(computeCommands);
             for (auto& gBuffer : gBuffers)
             {
-                renderPass.addResource(ResourceAccessType::READ, gBuffer->getColorTexture(), ShaderStage::COMPUTE);
+                renderPass.addResource(ResourceAccessType::READ, ShaderStage::COMPUTE, gBuffer->getColorTexture());
             }
             renderGraph.addPass("Deffered pass", renderPass);
 

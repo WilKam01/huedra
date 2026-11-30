@@ -7,12 +7,14 @@ Texture::Texture() { ReferenceCounter::addResource(static_cast<void*>(this)); }
 
 Texture::~Texture() { ReferenceCounter::removeResource(static_cast<void*>(this)); }
 
-void Texture::init(u32 width, u32 height, GraphicsDataFormat format, TextureType type)
+void Texture::init(uvec3 extent, u32 arrayLength, GraphicsDataFormat format, TextureType type, TextureCategory category)
 {
-    m_width = width;
-    m_height = height;
+    m_extent = extent;
+    m_arrayLength = arrayLength;
     m_format = format;
     m_type = type;
+    m_category = category;
+    m_defaultView = TextureView(type, 0, arrayLength);
 }
 
 } // namespace huedra

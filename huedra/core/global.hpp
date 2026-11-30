@@ -33,4 +33,16 @@ inline void cleanup()
     windowManager.cleanup();
 }
 
+inline bool update()
+{
+    input.update();
+    if (!windowManager.update())
+    {
+        return false;
+    }
+    timer.update();
+    graphicsManager.update();
+    return true;
+}
+
 } // namespace huedra::global

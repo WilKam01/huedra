@@ -28,7 +28,6 @@ ShaderStage convertSlangShaderStage(SlangStage shaderStage)
     default:
         return ShaderStage::NONE;
     }
-    return ShaderStage::NONE;
 }
 
 ResourceType convertSlangResourceType(slang::BindingType bindingType)
@@ -54,7 +53,6 @@ ResourceType convertSlangResourceType(slang::BindingType bindingType)
     default:
         return ResourceType::NONE;
     }
-    return ResourceType::NONE;
 }
 
 } // namespace
@@ -68,8 +66,6 @@ void ShaderModule::init(Slang::ComPtr<slang::IModule> shaderModule,
     m_name = splitLastByChars(m_fullName, "/\\")[1];
     m_slangEntryPoints = entryPoints;
     m_entryPoints.resize(m_slangEntryPoints.size());
-
-    log::func::debug("Full name {}", m_fullName.c_str());
 
     for (u64 i = 0; i < m_entryPoints.size(); ++i)
     {

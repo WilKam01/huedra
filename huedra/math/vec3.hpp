@@ -37,6 +37,10 @@ public:
         {
             T s, t, p;
         };
+        struct
+        {
+            T width, height, depth;
+        };
     };
 
     T operator[](u64 index) const { return data[index]; }
@@ -113,7 +117,7 @@ using vec3 = Vec3<f32>;
 using ivec3 = Vec3<i32>;
 using uvec3 = Vec3<u32>;
 using bvec3 = Vec3<bool>;
-using dvec3 = Vec3<f64>;
+using f64vec3 = Vec3<f64>;
 
 using i8vec3 = Vec3<i8>;
 using u8vec3 = Vec3<u8>;

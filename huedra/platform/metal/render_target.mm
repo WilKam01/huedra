@@ -15,13 +15,13 @@ void MetalRenderTarget::init(id<MTLDevice> device, RenderTargetType type, Graphi
 
     if (usesColor())
     {
-        m_colorTexture.init(m_device, this, TextureType::COLOR, format, width, height,
+        m_colorTexture.init(m_device, this, TextureCategory::COLOR, format, width, height,
                             GraphicsManager::MAX_FRAMES_IN_FLIGHT);
     }
 
     if (usesDepth())
     {
-        m_depthTexture.init(m_device, this, TextureType::DEPTH, format, width, height,
+        m_depthTexture.init(m_device, this, TextureCategory::DEPTH, format, width, height,
                             GraphicsManager::MAX_FRAMES_IN_FLIGHT);
     }
 }
@@ -33,14 +33,14 @@ void MetalRenderTarget::recreate(u32 width, u32 height)
     if (usesColor())
     {
         m_colorTexture.cleanup();
-        m_colorTexture.init(m_device, this, TextureType::COLOR, getFormat(), width, height,
+        m_colorTexture.init(m_device, this, TextureCategory::COLOR, getFormat(), width, height,
                             GraphicsManager::MAX_FRAMES_IN_FLIGHT);
     }
 
     if (usesDepth())
     {
         m_depthTexture.cleanup();
-        m_depthTexture.init(m_device, this, TextureType::DEPTH, getFormat(), width, height,
+        m_depthTexture.init(m_device, this, TextureCategory::DEPTH, getFormat(), width, height,
                             GraphicsManager::MAX_FRAMES_IN_FLIGHT);
     }
 }

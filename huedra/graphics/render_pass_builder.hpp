@@ -2,6 +2,7 @@
 
 #include "huedra/core/references/ref.hpp"
 #include "huedra/core/types.hpp"
+#include "huedra/graphics/buffer.hpp"
 #include "huedra/graphics/pipeline_builder.hpp"
 #include "huedra/graphics/render_target.hpp"
 #include "huedra/math/vec3.hpp"
@@ -10,6 +11,7 @@
 
 namespace huedra {
 
+class RenderContext;
 using RenderCommands = std::function<void(RenderContext&)>;
 
 enum class RenderPassType
@@ -17,6 +19,8 @@ enum class RenderPassType
     GRAPHICS,
     COMPUTE,
 };
+
+constexpr auto RENDER_PASS_TYPE_NAMES = std::to_array<std::string_view>({"Graphics", "Compute"});
 
 enum class ResourceAccessType
 {
@@ -28,6 +32,7 @@ enum class ResourceAccessType
 struct RenderTargetInfo
 {
     Ref<RenderTarget> target;
+    TextureView view;
     vec3 clearColor;
 };
 
@@ -35,13 +40,16 @@ struct RenderPassReference
 {
     ResourceAccessType access{ResourceAccessType::READ};
     ShaderStage shaderStage{ShaderStage::NONE};
-    Buffer* buffer{nullptr};
-    Texture* texture{nullptr};
     enum class Type
     {
         BUFFER,
         TEXTURE,
     } type{Type::BUFFER};
+
+    Buffer* buffer{nullptr};
+
+    Texture* texture{nullptr};
+    TextureView textureView;
 };
 
 class RenderPassBuilder
@@ -63,9 +71,16 @@ public:
     RenderPassBuilder& setClearRenderTargets(bool clearRenderTargets,
                                              RenderTargetType renderTargetUse = RenderTargetType::COLOR_AND_DEPTH);
 
-    RenderPassBuilder& addResource(ResourceAccessType access, Ref<Buffer> buffer, ShaderStage shaderStage);
-    RenderPassBuilder& addResource(ResourceAccessType access, Ref<Texture> texture, ShaderStage shaderStage);
+    RenderPassBuilder& addResource(ResourceAccessType access, ShaderStage shaderStage, Ref<Buffer> buffer);
+    RenderPassBuilder& addResource(ResourceAccessType access, ShaderStage shaderStage, Ref<Texture> texture);
+    RenderPassBuilder& addResource(ResourceAccessType access, ShaderStage shaderStage, Ref<Texture> texture,
+                                   TextureType viewType);
+    RenderPassBuilder& addResource(ResourceAccessType access, ShaderStage shaderStage, Ref<Texture> texture,
+                                   TextureView view);
     RenderPassBuilder& addRenderTarget(Ref<RenderTarget> renderTarget, vec3 clearColor = vec3(0.0f));
+    RenderPassBuilder& addRenderTarget(Ref<RenderTarget> renderTarget, TextureType viewType,
+                                       vec3 clearColor = vec3(0.0f));
+    RenderPassBuilder& addRenderTarget(Ref<RenderTarget> renderTarget, TextureView view, vec3 clearColor = vec3(0.0f));
 
     u64 generateHash();
 
@@ -82,6 +97,9 @@ public:
     std::vector<RenderTargetInfo> getRenderTargets() const { return m_renderTargets; }
 
 private:
+    std::optional<TextureView> validateView(TextureType viewType, Ref<Texture> texture);
+    std::optional<TextureView> validateView(TextureView view, Ref<Texture> texture);
+
     RenderPassType m_type{RenderPassType::GRAPHICS};
     PipelineBuilder m_pipeline;
     RenderCommands m_commands{nullptr};

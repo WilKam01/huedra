@@ -4,7 +4,6 @@
 #include "huedra/math/vec2.hpp"
 #include "huedra/math/vec3.hpp"
 #include "huedra/math/vec4.hpp"
-#include <array>
 
 namespace huedra {
 

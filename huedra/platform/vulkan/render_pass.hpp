@@ -10,6 +10,7 @@ namespace huedra {
 struct TargetInfo
 {
     VulkanRenderTarget* renderTarget{nullptr};
+    TextureView view;
     VkImageLayout initialColorLayout{VK_IMAGE_LAYOUT_UNDEFINED};
     VkImageLayout finalColorLayout{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     VkImageLayout initialDepthLayout{VK_IMAGE_LAYOUT_UNDEFINED};

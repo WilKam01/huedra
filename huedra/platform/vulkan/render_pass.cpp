@@ -15,7 +15,8 @@ void VulkanRenderPass::init(Device& device, const RenderPassBuilder& builder)
     {
         for (auto& info : m_builder.getRenderTargets())
         {
-            m_targetInfos.push_back({.renderTarget = static_cast<VulkanRenderTarget*>(info.target.get())});
+            m_targetInfos.push_back(
+                {.renderTarget = static_cast<VulkanRenderTarget*>(info.target.get()), .view = info.view});
             if (m_targetInfos.back().renderTarget->getSwapchain() != nullptr)
             {
                 m_swapchain = m_targetInfos.back().renderTarget->getSwapchain();
@@ -66,14 +67,14 @@ void VulkanRenderPass::createFramebuffers()
             if (usesColor(m_builder.getRenderTargetUse()))
             {
                 attachments.push_back(
-                    info.renderTarget->getVkColorTexture().getView(i % info.renderTarget->getImageCount()));
+                    info.renderTarget->getVkColorTexture().getView(info.view, i % info.renderTarget->getImageCount()));
             }
         }
 
         if (usesDepth(m_builder.getRenderTargetUse()))
         {
             attachments.push_back(m_targetInfos.front().renderTarget->getVkDepthTexture().getView(
-                i % m_targetInfos.front().renderTarget->getImageCount()));
+                m_targetInfos.front().view, i % m_targetInfos.front().renderTarget->getImageCount()));
         }
 
         VkFramebufferCreateInfo framebufferInfo{};
@@ -109,7 +110,7 @@ void VulkanRenderPass::begin(VkCommandBuffer commandBuffer)
         return;
     }
 
-    VkExtent2D extent = m_targetInfos[0].renderTarget->getExtent();
+    uvec3 extent = m_targetInfos[0].renderTarget->getExtent();
 
     VkViewport viewport;
     viewport.x = 0.0f;
@@ -121,7 +122,7 @@ void VulkanRenderPass::begin(VkCommandBuffer commandBuffer)
 
     VkRect2D scissor;
     scissor.offset = {.x = 0, .y = 0};
-    scissor.extent = extent;
+    scissor.extent = {.width = extent.width, .height = extent.height};
 
     vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
     vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
@@ -138,7 +139,7 @@ void VulkanRenderPass::begin(VkCommandBuffer commandBuffer)
         renderPassInfo.framebuffer = m_framebuffers[global::graphicsManager.getCurrentFrame()];
     }
     renderPassInfo.renderArea.offset = {.x = 0, .y = 0};
-    renderPassInfo.renderArea.extent = extent;
+    renderPassInfo.renderArea.extent = {.width = extent.width, .height = extent.height};
 
     std::vector<VkClearValue> clearValues{};
     for (u32 i = 0; i < m_targetInfos.size(); ++i)

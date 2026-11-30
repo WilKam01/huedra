@@ -357,10 +357,19 @@ Texture* VulkanContext::createTexture(const HdrTextureData& textureData)
     return &texture;
 }
 
-RenderTarget* VulkanContext::createRenderTarget(RenderTargetType type, GraphicsDataFormat format, u32 width, u32 height)
+Texture* VulkanContext::createTexture(GraphicsDataFormat format, TextureType textureType, uvec4 extent)
+{
+    VulkanTexture& texture = m_textures.emplace_back();
+    texture.init(m_device, TextureCategory::COLOR, format, textureType, extent,
+                 global::graphicsManager.MAX_FRAMES_IN_FLIGHT, nullptr);
+    return &texture;
+}
+
+RenderTarget* VulkanContext::createRenderTarget(RenderTargetType type, GraphicsDataFormat format,
+                                                TextureType textureType, uvec4 extent)
 {
     VulkanRenderTarget& renderTarget = m_renderTargets.emplace_back();
-    renderTarget.init(m_device, type, format, width, height);
+    renderTarget.init(m_device, type, format, textureType, extent);
     return &renderTarget;
 }
 
@@ -500,8 +509,8 @@ bool VulkanContext::setRenderGraph(RenderGraphBuilder& builder)
             if (!resourceVersions.contains(ptr))
             {
                 resourceVersions.insert(std::pair<void*, u32>(ptr, {}));
-                resourceVersions[ptr].isColorTexture =
-                    input.type == RenderPassReference::Type::TEXTURE && input.texture->getType() == TextureType::COLOR;
+                resourceVersions[ptr].isColorTexture = input.type == RenderPassReference::Type::TEXTURE &&
+                                                       input.texture->getCategory() == TextureCategory::COLOR;
             }
 
             latestVersion = std::max(latestVersion, resourceVersions[ptr].version);
@@ -509,7 +518,7 @@ bool VulkanContext::setRenderGraph(RenderGraphBuilder& builder)
             // Handle image transitions for textures
             if (input.type == RenderPassReference::Type::TEXTURE)
             {
-                VkImageLayout newLayout = input.texture->getType() == TextureType::COLOR
+                VkImageLayout newLayout = input.texture->getCategory() == TextureCategory::COLOR
                                               ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
                                               : VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 
@@ -519,7 +528,7 @@ bool VulkanContext::setRenderGraph(RenderGraphBuilder& builder)
                 // If so, make the transition there
                 if (resourceVersions[ptr].curRenderPass != nullptr)
                 {
-                    if (input.texture->getType() == TextureType::COLOR)
+                    if (input.texture->getCategory() == TextureCategory::COLOR)
                     {
                         resourceVersions[ptr].curRenderPass->setFinalColorLayout(
                             resourceVersions[ptr].curRenderTargetIndex, resourceVersions[ptr].curLayout);
@@ -631,7 +640,7 @@ bool VulkanContext::setRenderGraph(RenderGraphBuilder& builder)
             {
                 resourceVersions.insert(std::pair<void*, u32>(ptr, {}));
                 resourceVersions[ptr].isColorTexture = output.type == RenderPassReference::Type::TEXTURE &&
-                                                       output.texture->getType() == TextureType::COLOR;
+                                                       output.texture->getCategory() == TextureCategory::COLOR;
             }
 
             latestVersion = std::max(latestVersion, resourceVersions[ptr].version);
@@ -646,7 +655,7 @@ bool VulkanContext::setRenderGraph(RenderGraphBuilder& builder)
                 // If so, make the transition there
                 if (resourceVersions[ptr].curRenderPass != nullptr)
                 {
-                    if (output.texture->getType() == TextureType::COLOR)
+                    if (output.texture->getCategory() == TextureCategory::COLOR)
                     {
                         resourceVersions[ptr].curRenderPass->setFinalColorLayout(
                             resourceVersions[ptr].curRenderTargetIndex, resourceVersions[ptr].curLayout);
@@ -838,7 +847,7 @@ void VulkanContext::render()
             {
                 if (input.type == RenderPassReference::Type::TEXTURE && input.access == ResourceAccessType::READ)
                 {
-                    VkImageLayout newLayout = input.texture->getType() == TextureType::COLOR
+                    VkImageLayout newLayout = input.texture->getCategory() == TextureCategory::COLOR
                                                   ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
                                                   : VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
                     auto* texture = static_cast<VulkanTexture*>(input.texture);
@@ -857,10 +866,8 @@ void VulkanContext::render()
                             texture->getRenderTarget()->getSwapchain()->setAlreadyWaited();
                         }
 
-                        transitionImageLayout(transitionCommandBuffer, texture->get(), texture->getFormat(),
-                                              texture->getLayout(), newLayout,
-                                              vulkan_config::LAYOUT_TO_ACCESS.at(texture->getLayout()),
-                                              vulkan_config::LAYOUT_TO_ACCESS.at(newLayout), texture->getLayoutStage(),
+                        transitionImageLayout(transitionCommandBuffer, *texture, input.textureView, newLayout,
+                                              vulkan_config::LAYOUT_TO_ACCESS.at(newLayout),
                                               converter::convertPipelineStage(pipelineType, input.shaderStage));
 
                         texture->setLayout(newLayout);
@@ -909,10 +916,8 @@ void VulkanContext::render()
                             targetInfo.renderTarget->getSwapchain()->setAlreadyWaited();
                         }
 
-                        transitionImageLayout(
-                            transitionCommandBuffer, texture.get(), texture.getFormat(), texture.getLayout(), newLayout,
-                            vulkan_config::LAYOUT_TO_ACCESS.at(texture.getLayout()),
-                            vulkan_config::LAYOUT_TO_ACCESS.at(newLayout), texture.getLayoutStage(), newLayoutStage);
+                        transitionImageLayout(transitionCommandBuffer, texture, texture.getDefaultView(), newLayout,
+                                              vulkan_config::LAYOUT_TO_ACCESS.at(newLayout), newLayoutStage);
 
                         texture.setLayout(newLayout);
                         texture.setLayoutStage(newLayoutStage);
@@ -956,10 +961,8 @@ void VulkanContext::render()
                                 targetInfo.renderTarget->getSwapchain()->getImageAvailableSemaphore());
                             targetInfo.renderTarget->getSwapchain()->setAlreadyWaited();
                         }
-                        transitionImageLayout(
-                            transitionCommandBuffer, texture.get(), texture.getFormat(), texture.getLayout(), newLayout,
-                            vulkan_config::LAYOUT_TO_ACCESS.at(texture.getLayout()),
-                            vulkan_config::LAYOUT_TO_ACCESS.at(newLayout), texture.getLayoutStage(), newLayoutStage);
+                        transitionImageLayout(transitionCommandBuffer, texture, texture.getDefaultView(), newLayout,
+                                              vulkan_config::LAYOUT_TO_ACCESS.at(newLayout), newLayoutStage);
 
                         texture.setLayout(newLayout);
                         texture.setLayoutStage(newLayoutStage);
@@ -987,10 +990,8 @@ void VulkanContext::render()
                                 texture->getRenderTarget()->getSwapchain()->getImageAvailableSemaphore());
                             texture->getRenderTarget()->getSwapchain()->setAlreadyWaited();
                         }
-                        transitionImageLayout(transitionCommandBuffer, texture->get(), texture->getFormat(),
-                                              texture->getLayout(), newLayout,
-                                              vulkan_config::LAYOUT_TO_ACCESS.at(texture->getLayout()),
-                                              vulkan_config::LAYOUT_TO_ACCESS.at(newLayout), texture->getLayoutStage(),
+                        transitionImageLayout(transitionCommandBuffer, *texture, output.textureView, newLayout,
+                                              vulkan_config::LAYOUT_TO_ACCESS.at(newLayout),
                                               converter::convertPipelineStage(pipelineType, output.shaderStage));
 
                         texture->setLayout(newLayout);
@@ -1036,11 +1037,9 @@ void VulkanContext::render()
         {
             VkCommandBuffer transitionCommandBuffer = m_graphicsCommandPool.beginSingleTimeCommand();
 
-            transitionImageLayout(transitionCommandBuffer, texture.get(), texture.getFormat(), texture.getLayout(),
-                                  VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-                                  vulkan_config::LAYOUT_TO_ACCESS.at(texture.getLayout()),
-                                  vulkan_config::LAYOUT_TO_ACCESS.at(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR),
-                                  texture.getLayoutStage(), VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
+            transitionImageLayout(
+                transitionCommandBuffer, texture, texture.getDefaultView(), VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                vulkan_config::LAYOUT_TO_ACCESS.at(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR), VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
 
             texture.setLayout(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
             texture.setLayoutStage(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
@@ -1386,6 +1385,39 @@ void VulkanContext::transitionImageLayout(VkCommandBuffer commandBuffer, VkImage
     }
 
     vkCmdPipelineBarrier(commandBuffer, srcStageMask, dstStageMask, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+}
+
+void VulkanContext::transitionImageLayout(VkCommandBuffer commandBuffer, VulkanTexture& texture, TextureView view,
+                                          VkImageLayout newLayout, VkAccessFlags dstAccessMask,
+                                          VkPipelineStageFlags dstStageMask)
+{
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.oldLayout = texture.getLayout();
+    barrier.newLayout = newLayout;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+
+    barrier.image = texture.get();
+    barrier.srcAccessMask = vulkan_config::LAYOUT_TO_ACCESS.at(texture.getLayout());
+    barrier.dstAccessMask = dstAccessMask;
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.baseMipLevel = 0;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.baseArrayLayer = view.arrayOffset;
+    barrier.subresourceRange.layerCount = view.arrayLength;
+
+    if (newLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+    {
+        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+
+        if (texture.getFormat() == VK_FORMAT_D32_SFLOAT_S8_UINT || texture.getFormat() == VK_FORMAT_D24_UNORM_S8_UINT)
+        {
+            barrier.subresourceRange.aspectMask |= VK_IMAGE_ASPECT_STENCIL_BIT;
+        }
+    }
+
+    vkCmdPipelineBarrier(commandBuffer, texture.getLayoutStage(), dstStageMask, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 }
 
 } // namespace huedra

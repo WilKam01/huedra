@@ -36,22 +36,20 @@ public:
     bool isAvailable() const { return m_available; }
     RenderTargetType getType() const { return m_type; }
     GraphicsDataFormat getFormat() const { return m_format; }
-    u32 getWidth() const { return m_width; }
-    u32 getHeight() const { return m_height; }
-    uvec2 getSize() const { return {m_width, m_height}; }
+    uvec3 getExtent() const { return m_extent; }
+    uvec2 getExtent2D() const { return uvec2(m_extent.width, m_extent.height); }
     bool usesColor() const { return m_type == RenderTargetType::COLOR || m_type == RenderTargetType::COLOR_AND_DEPTH; }
     bool usesDepth() const { return m_type == RenderTargetType::DEPTH || m_type == RenderTargetType::COLOR_AND_DEPTH; }
 
 protected:
-    void init(RenderTargetType type, GraphicsDataFormat format, u32 width, u32 height);
+    void init(RenderTargetType type, GraphicsDataFormat format, uvec3 extent);
     void setAvailability(bool available) { m_available = available; }
 
 private:
     RenderTargetType m_type{RenderTargetType::COLOR};
     GraphicsDataFormat m_format{GraphicsDataFormat::UNDEFINED};
+    uvec3 m_extent;
     bool m_available{true};
-    u32 m_width{0};
-    u32 m_height{0};
 };
 
 } // namespace huedra

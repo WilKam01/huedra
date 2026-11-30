@@ -2,7 +2,6 @@
 
 #include "huedra/core/types.hpp"
 #include "huedra/graphics/pipeline_data.hpp"
-#include "huedra/graphics/render_context.hpp"
 #include "huedra/graphics/shader_module.hpp"
 
 namespace huedra {

@@ -11,7 +11,7 @@ void MetalTexture::init(id<MTLDevice> device, id<MTLCommandQueue> commandQueue, 
 {
     @autoreleasepool
     {
-        Texture::init(data.width, data.height, data.format, TextureType::COLOR);
+        Texture::init(data.width, data.height, data.format, TextureCategory::COLOR);
         m_device = device;
         m_renderTarget = nullptr;
 
@@ -59,7 +59,7 @@ void MetalTexture::init(id<MTLDevice> device, id<MTLCommandQueue> commandQueue, 
     }
 }
 
-void MetalTexture::init(id<MTLDevice> device, MetalRenderTarget* renderTarget, TextureType type,
+void MetalTexture::init(id<MTLDevice> device, MetalRenderTarget* renderTarget, TextureCategory category,
                         GraphicsDataFormat format, u32 width, u32 height, u32 imageCount)
 {
     @autoreleasepool
@@ -72,7 +72,7 @@ void MetalTexture::init(id<MTLDevice> device, MetalRenderTarget* renderTarget, T
         MTLTextureDescriptor* desc = [[MTLTextureDescriptor alloc] init];
         desc.textureType = MTLTextureType2D;
         desc.pixelFormat =
-            type == TextureType::COLOR ? converter::convertPixelDataFormat(format) : MTLPixelFormatDepth32Float;
+            category == TextureCategory::COLOR ? converter::convertPixelDataFormat(format) : MTLPixelFormatDepth32Float;
         desc.width = width;
         desc.height = height;
         desc.mipmapLevelCount = 1;

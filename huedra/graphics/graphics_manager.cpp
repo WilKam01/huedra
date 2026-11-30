@@ -101,12 +101,34 @@ Ref<Texture> GraphicsManager::createTexture(const HdrTextureData& textureData)
     return Ref<Texture>(m_context->createTexture(textureData));
 }
 
-Ref<RenderTarget> GraphicsManager::createRenderTarget(RenderTargetType type, GraphicsDataFormat format, u32 width,
-                                                      u32 height)
+Ref<Texture> GraphicsManager::createTexture(GraphicsDataFormat format, TextureType textureType, uvec3 extent,
+                                            u32 arrayLength)
 {
-    if (width == 0 || height == 0)
+    bool depthRequired{textureType == TextureType::TEX_1D_ARRAY || textureType == TextureType::TEX_2D_ARRAY ||
+                       textureType == TextureType::TEX_CUBE_ARRAY || textureType == TextureType::TEX_3D};
+    if (extent.width == 0 || extent.height == 0 || (extent.depth == 0 && depthRequired))
     {
-        log::func::error("Could not create render target, width and height can't be 0");
+        log::func::error("Could not create render target, extent is not valid: {}", extent);
+        return Ref<Texture>(nullptr);
+    }
+    if (format == GraphicsDataFormat::UNDEFINED)
+    {
+        log::func::error("Could not create render target, format has be defined");
+        return Ref<Texture>(nullptr);
+    }
+
+    return Ref<Texture>(
+        m_context->createTexture(format, textureType, uvec4(extent.width, extent.height, extent.depth, arrayLength)));
+}
+
+Ref<RenderTarget> GraphicsManager::createRenderTarget(RenderTargetType type, GraphicsDataFormat format,
+                                                      TextureType textureType, uvec3 extent, u32 arrayLength)
+{
+    bool depthRequired{textureType == TextureType::TEX_1D_ARRAY || textureType == TextureType::TEX_2D_ARRAY ||
+                       textureType == TextureType::TEX_CUBE_ARRAY || textureType == TextureType::TEX_3D};
+    if (extent.width == 0 || extent.height == 0 || (extent.depth == 0 && depthRequired))
+    {
+        log::func::error("Could not create render target, extent is not valid: {}", extent);
         return Ref<RenderTarget>(nullptr);
     }
     if (format == GraphicsDataFormat::UNDEFINED)
@@ -115,7 +137,8 @@ Ref<RenderTarget> GraphicsManager::createRenderTarget(RenderTargetType type, Gra
         return Ref<RenderTarget>(nullptr);
     }
 
-    return Ref<RenderTarget>(m_context->createRenderTarget(type, format, width, height));
+    return Ref<RenderTarget>(m_context->createRenderTarget(
+        type, format, textureType, uvec4(extent.width, extent.height, extent.depth, arrayLength)));
 }
 
 ShaderModule GraphicsManager::createShaderModule(std::string_view name, const u8* sourceCode, u64 sourceCodeLength)
