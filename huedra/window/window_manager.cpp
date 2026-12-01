@@ -555,7 +555,7 @@ bool WindowManager::update()
 
             if (!firstMotion)
             {
-                global::input.setMouseDelta(ivec2(motion->root_x, motion->root_y) - global::input.getMousePosition());
+                global::input.setMouseDelta(global::input.getMousePosition() - ivec2(motion->root_x, motion->root_y));
             }
             firstMotion = false;
 

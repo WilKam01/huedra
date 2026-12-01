@@ -5,16 +5,33 @@
 
 using huedra::Ref;
 
-struct Camera
+struct SkyboxCamera
 {
     huedra::matrix4 invView;
     huedra::matrix4 invProj;
 };
 
+struct Camera
+{
+    huedra::matrix4 viewProj;
+};
+
+struct MeshObject
+{
+    Ref<huedra::Buffer> positions;
+    Ref<huedra::Buffer> uvs;
+    Ref<huedra::Buffer> normals;
+
+    Ref<huedra::Buffer> indices;
+    huedra::u32 indexCount{0};
+
+    huedra::matrix4 model{1.0f};
+};
+
 Ref<huedra::Texture> renderToCubeMap()
 {
     huedra::HdrTextureData hdrData = huedra::global::resourceManager.loadHdrTextureData(
-        "assets/textures/the_sky_is_on_fire_4k.hdr", huedra::TexelChannelFormat::RGBA);
+        "assets/textures/kloofendal_48d_partly_cloudy_puresky_4k.hdr", huedra::TexelChannelFormat::RGBA);
     Ref<huedra::Texture> hdrTexture = huedra::global::graphicsManager.createTexture(hdrData);
 
     Ref<huedra::Texture> cubeMap = huedra::global::graphicsManager.createTexture(
@@ -114,8 +131,29 @@ int main()
 
     Ref<huedra::Window> window = huedra::global::windowManager.addWindow("HDR example", huedra::WindowInput{1280, 720});
 
-    huedra::PipelineBuilder pipeline;
-    pipeline.init(huedra::PipelineType::GRAPHICS)
+    huedra::PipelineBuilder pbrPipeline;
+    pbrPipeline.init(huedra::PipelineType::GRAPHICS)
+        .addShader(huedra::global::resourceManager.loadShaderModule("assets/shaders/pbr.slang"), "vertexMain")
+        .addShader(huedra::global::resourceManager.loadShaderModule("assets/shaders/pbr.slang"), "fragmentMain")
+        .addVertexInputStream(
+            huedra::VertexInputStream{.size = sizeof(huedra::vec3),
+                                      .inputRate = huedra::VertexInputRate::VERTEX,
+                                      .attributes = {huedra::VertexInputAttribute{
+                                          .format = huedra::GraphicsDataFormat::RGB_32_FLOAT, .offset = 0}}})
+        .addVertexInputStream(
+            huedra::VertexInputStream{.size = sizeof(huedra::vec2),
+                                      .inputRate = huedra::VertexInputRate::VERTEX,
+                                      .attributes = {huedra::VertexInputAttribute{
+                                          .format = huedra::GraphicsDataFormat::RG_32_FLOAT, .offset = 0}}})
+        .addVertexInputStream(
+            huedra::VertexInputStream{.size = sizeof(huedra::vec3),
+                                      .inputRate = huedra::VertexInputRate::VERTEX,
+                                      .attributes = {huedra::VertexInputAttribute{
+                                          .format = huedra::GraphicsDataFormat::RGB_32_FLOAT, .offset = 0}}})
+        .setPrimitive(huedra::PrimitiveType::TRIANGLE, huedra::PrimitiveLayout::TRIANGLE_LIST);
+
+    huedra::PipelineBuilder skyboxPipeline;
+    skyboxPipeline.init(huedra::PipelineType::GRAPHICS)
         .addShader(huedra::global::resourceManager.loadShaderModule("assets/shaders/skybox.slang"), "vertexMain")
         .addShader(huedra::global::resourceManager.loadShaderModule("assets/shaders/skybox.slang"), "fragmentMain");
 
@@ -125,8 +163,31 @@ int main()
     Ref<huedra::Buffer> cameraBuffer = huedra::global::graphicsManager.createBuffer(
         huedra::BufferType::DYNAMIC, huedra::HU_BUFFER_USAGE_CONSTANT_BUFFER, sizeof(Camera));
 
+    SkyboxCamera skyboxCam;
+    Ref<huedra::Buffer> skyboxCameraBuffer = huedra::global::graphicsManager.createBuffer(
+        huedra::BufferType::DYNAMIC, huedra::HU_BUFFER_USAGE_CONSTANT_BUFFER, sizeof(SkyboxCamera));
+
+    std::vector<huedra::MeshData> meshes = huedra::global::resourceManager.loadMeshData("assets/meshes/model.glb");
+    std::vector<MeshObject> meshObjects(meshes.size());
+    for (const auto&& [mesh, object] : std::views::zip(meshes, meshObjects))
+    {
+        object.positions = huedra::global::graphicsManager.createBuffer(
+            huedra::BufferType::STATIC, huedra::HU_BUFFER_USAGE_VERTEX_BUFFER,
+            sizeof(huedra::vec3) * mesh.positions.size(), mesh.positions.data());
+        object.uvs = huedra::global::graphicsManager.createBuffer(
+            huedra::BufferType::STATIC, huedra::HU_BUFFER_USAGE_VERTEX_BUFFER, sizeof(huedra::vec2) * mesh.uvs.size(),
+            mesh.uvs.data());
+        object.normals = huedra::global::graphicsManager.createBuffer(
+            huedra::BufferType::STATIC, huedra::HU_BUFFER_USAGE_VERTEX_BUFFER,
+            sizeof(huedra::vec3) * mesh.normals.size(), mesh.normals.data());
+        object.indices = huedra::global::graphicsManager.createBuffer(
+            huedra::BufferType::STATIC, huedra::HU_BUFFER_USAGE_INDEX_BUFFER, sizeof(huedra::u32) * mesh.indices.size(),
+            mesh.indices.data());
+        object.indexCount = mesh.indices.size();
+    }
+
     huedra::vec3 rot;
-    huedra::vec3 eye;
+    huedra::vec3 eye(0.0f, 2.0f, 10.0f);
     huedra::vec3 right;
     huedra::vec3 forward;
     huedra::vec3 up;
@@ -134,31 +195,58 @@ int main()
     {
         updateCameraControls(rot, eye, right, forward, up);
 
-        cam.invView = huedra::math::inverse(huedra::math::lookTo(eye, -forward, up));
-        cam.invProj = huedra::math::inverse(
-            huedra::math::perspective(huedra::math::radians(45.0f),
-                                      static_cast<huedra::f32>(window->getScreenSize().width) /
-                                          static_cast<huedra::f32>(window->getScreenSize().height),
-                                      huedra::vec2(0.01f, 100.0f)));
+        huedra::matrix4 view = huedra::math::lookTo(eye, -forward, up);
+        huedra::matrix4 proj = huedra::math::perspective(huedra::math::radians(45.0f),
+                                                         static_cast<huedra::f32>(window->getScreenSize().width) /
+                                                             static_cast<huedra::f32>(window->getScreenSize().height),
+                                                         huedra::vec2(0.01f, 100.0f));
+
+        skyboxCam.invView = huedra::math::inverse(view);
+        skyboxCam.invProj = huedra::math::inverse(proj);
+        skyboxCameraBuffer->write(&skyboxCam, sizeof(SkyboxCamera));
+
+        cam.viewProj = proj * view;
         cameraBuffer->write(&cam, sizeof(Camera));
 
-        huedra::RenderPassBuilder pass;
-        pass.init(huedra::RenderPassType::GRAPHICS)
-            .addRenderTarget(window->getRenderTarget(), huedra::vec3(0.125f))
-            .setClearRenderTargets(true)
-            .addResource(huedra::ResourceAccessType::READ, huedra::ShaderStage::FRAGMENT, cubeMap)
-            .setPipeline(pipeline)
-            .setCommands([&cubeMap, &cameraBuffer](huedra::RenderContext& context) {
-                context.bindBuffer(cameraBuffer, "cam");
-                context.bindTexture(cubeMap, "cubeMap");
-                context.bindSampler(huedra::SAMPLER_LINEAR, "sampler");
-                context.draw(3, 1, 0, 0);
-            });
+        if (window.valid() && window->getRenderTarget()->isAvailable())
+        {
+            window->setTitle(std::format("Main FPS: {}, Elapsed: {:.2f}", 1.0f / huedra::global::timer.dt(),
+                                         huedra::global::timer.elapsedSeconds()));
 
-        huedra::RenderGraphBuilder renderGraph;
-        renderGraph.init().addPass("hdr", pass);
+            huedra::RenderPassBuilder pbrPass;
+            pbrPass.init(huedra::RenderPassType::GRAPHICS)
+                .addRenderTarget(window->getRenderTarget(), huedra::vec3(0.125f))
+                .setClearRenderTargets(true)
+                .setPipeline(pbrPipeline)
+                .setCommands([&meshObjects, &cameraBuffer](huedra::RenderContext& context) {
+                    context.bindBuffer(cameraBuffer, "camera");
+                    for (auto& object : meshObjects)
+                    {
+                        context.setParameter(&object.model, sizeof(huedra::matrix4), "model");
+                        context.bindVertexBuffers({object.positions, object.uvs, object.normals});
+                        context.bindIndexBuffer(object.indices);
+                        context.drawIndexed(object.indexCount, 1, 0, 0);
+                    }
+                });
 
-        huedra::global::graphicsManager.render(renderGraph);
+            huedra::RenderPassBuilder skyboxPass;
+            skyboxPass.init(huedra::RenderPassType::GRAPHICS)
+                .addRenderTarget(window->getRenderTarget())
+                .setClearRenderTargets(false)
+                .addResource(huedra::ResourceAccessType::READ, huedra::ShaderStage::FRAGMENT, cubeMap)
+                .setPipeline(skyboxPipeline)
+                .setCommands([&cubeMap, &skyboxCameraBuffer](huedra::RenderContext& context) {
+                    context.bindBuffer(skyboxCameraBuffer, "cam");
+                    context.bindTexture(cubeMap, "cubeMap");
+                    context.bindSampler(huedra::SAMPLER_LINEAR, "sampler");
+                    context.draw(3, 1, 0, 0);
+                });
+
+            huedra::RenderGraphBuilder renderGraph;
+            renderGraph.init().addPass("pbr", pbrPass).addPass("skybox", skyboxPass);
+
+            huedra::global::graphicsManager.render(renderGraph);
+        }
     }
 
     huedra::global::cleanup();
