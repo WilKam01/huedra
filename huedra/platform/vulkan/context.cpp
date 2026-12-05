@@ -201,175 +201,29 @@ Buffer* VulkanContext::createBuffer(BufferType type, BufferUsageFlags usage, u64
     return &buffer;
 }
 
-Texture* VulkanContext::createTexture(const TextureData& textureData)
+Texture* VulkanContext::createTexture(const TextureData& textureData, u32 mipLevelCount)
+{
+    return createTexture(textureData.width, textureData.height, textureData.format, mipLevelCount,
+                         textureData.texelSize, textureData.texels.data());
+}
+
+Texture* VulkanContext::createTexture(const HdrTextureData& textureData, u32 mipLevelCount)
+{
+    return createTexture(textureData.width, textureData.height, textureData.format, mipLevelCount,
+                         textureData.texelSize, textureData.texels.data());
+}
+
+Texture* VulkanContext::createTexture(const TextureDesc& desc)
 {
     VulkanTexture& texture = m_textures.emplace_back();
-
-    auto size = static_cast<u64>(textureData.width) * static_cast<u64>(textureData.height) *
-                static_cast<u64>(textureData.texelSize);
-    VkFormat format = converter::convertDataFormat(textureData.format);
-    VkImage image = nullptr;
-    VkDeviceMemory memory = nullptr;
-
-    m_stagingBuffer.init(
-        m_device, BufferType::STATIC, size, HU_BUFFER_USAGE_UNDEFINED, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, textureData.texels.data());
-
-    VkImageCreateInfo imageInfo{};
-    imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    imageInfo.imageType = VK_IMAGE_TYPE_2D;
-    imageInfo.extent.width = textureData.width;
-    imageInfo.extent.height = textureData.height;
-    imageInfo.extent.depth = 1;
-    imageInfo.mipLevels = 1;
-    imageInfo.arrayLayers = 1;
-    imageInfo.format = format;
-    imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-    imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-    imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-
-    if (vkCreateImage(m_device.getLogical(), &imageInfo, nullptr, &image) != VK_SUCCESS)
-    {
-        log::func::fatal("Failed to create image!");
-    }
-
-    VkMemoryRequirements memRequirements;
-    vkGetImageMemoryRequirements(m_device.getLogical(), image, &memRequirements);
-
-    VkMemoryAllocateInfo allocInfo{};
-    allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocInfo.allocationSize = memRequirements.size;
-    allocInfo.memoryTypeIndex =
-        m_device.findMemoryType(memRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-
-    if (vkAllocateMemory(m_device.getLogical(), &allocInfo, nullptr, &memory) != VK_SUCCESS)
-    {
-        log::func::fatal("Failed to allocate image memory!");
-    }
-
-    vkBindImageMemory(m_device.getLogical(), image, memory, 0);
-
-    VkCommandBuffer commandBuffer = m_graphicsCommandPool.beginSingleTimeCommand();
-
-    transitionImageLayout(commandBuffer, image, format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                          VK_ACCESS_NONE, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                          VK_PIPELINE_STAGE_TRANSFER_BIT);
-
-    VkBufferImageCopy region{};
-    region.bufferOffset = 0;
-    region.bufferRowLength = 0;
-    region.bufferImageHeight = 0;
-    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    region.imageSubresource.mipLevel = 0;
-    region.imageSubresource.baseArrayLayer = 0;
-    region.imageSubresource.layerCount = 1;
-    region.imageOffset = {.x = 0, .y = 0, .z = 0};
-    region.imageExtent = {.width = textureData.width, .height = textureData.height, .depth = 1};
-
-    vkCmdCopyBufferToImage(commandBuffer, m_stagingBuffer.get(), image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                           &region);
-
-    m_graphicsCommandPool.endSingleTimeCommand(commandBuffer);
-
-    m_stagingBuffer.cleanup();
-
-    texture.init(m_device, textureData.width, textureData.height, textureData.format, format, image, memory);
+    texture.init(m_device, TextureCategory::COLOR, desc, global::graphicsManager.MAX_FRAMES_IN_FLIGHT, nullptr);
     return &texture;
 }
 
-Texture* VulkanContext::createTexture(const HdrTextureData& textureData)
-{
-    VulkanTexture& texture = m_textures.emplace_back();
-
-    auto size = static_cast<u64>(textureData.width) * static_cast<u64>(textureData.height) *
-                static_cast<u64>(textureData.texelSize);
-    VkFormat format = converter::convertDataFormat(textureData.format);
-    VkImage image = nullptr;
-    VkDeviceMemory memory = nullptr;
-
-    m_stagingBuffer.init(
-        m_device, BufferType::STATIC, size, HU_BUFFER_USAGE_UNDEFINED, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, textureData.texels.data());
-
-    VkImageCreateInfo imageInfo{};
-    imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    imageInfo.imageType = VK_IMAGE_TYPE_2D;
-    imageInfo.extent.width = textureData.width;
-    imageInfo.extent.height = textureData.height;
-    imageInfo.extent.depth = 1;
-    imageInfo.mipLevels = 1;
-    imageInfo.arrayLayers = 1;
-    imageInfo.format = format;
-    imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-    imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-    imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-
-    if (vkCreateImage(m_device.getLogical(), &imageInfo, nullptr, &image) != VK_SUCCESS)
-    {
-        log::func::fatal("Failed to create image!");
-    }
-
-    VkMemoryRequirements memRequirements;
-    vkGetImageMemoryRequirements(m_device.getLogical(), image, &memRequirements);
-
-    VkMemoryAllocateInfo allocInfo{};
-    allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocInfo.allocationSize = memRequirements.size;
-    allocInfo.memoryTypeIndex =
-        m_device.findMemoryType(memRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-
-    if (vkAllocateMemory(m_device.getLogical(), &allocInfo, nullptr, &memory) != VK_SUCCESS)
-    {
-        log::func::fatal("Failed to allocate image memory!");
-    }
-
-    vkBindImageMemory(m_device.getLogical(), image, memory, 0);
-
-    VkCommandBuffer commandBuffer = m_graphicsCommandPool.beginSingleTimeCommand();
-
-    transitionImageLayout(commandBuffer, image, format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                          VK_ACCESS_NONE, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                          VK_PIPELINE_STAGE_TRANSFER_BIT);
-
-    VkBufferImageCopy region{};
-    region.bufferOffset = 0;
-    region.bufferRowLength = 0;
-    region.bufferImageHeight = 0;
-    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    region.imageSubresource.mipLevel = 0;
-    region.imageSubresource.baseArrayLayer = 0;
-    region.imageSubresource.layerCount = 1;
-    region.imageOffset = {.x = 0, .y = 0, .z = 0};
-    region.imageExtent = {.width = textureData.width, .height = textureData.height, .depth = 1};
-
-    vkCmdCopyBufferToImage(commandBuffer, m_stagingBuffer.get(), image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                           &region);
-
-    m_graphicsCommandPool.endSingleTimeCommand(commandBuffer);
-
-    m_stagingBuffer.cleanup();
-
-    texture.init(m_device, textureData.width, textureData.height, textureData.format, format, image, memory);
-    return &texture;
-}
-
-Texture* VulkanContext::createTexture(GraphicsDataFormat format, TextureType textureType, uvec4 extent)
-{
-    VulkanTexture& texture = m_textures.emplace_back();
-    texture.init(m_device, TextureCategory::COLOR, format, textureType, extent,
-                 global::graphicsManager.MAX_FRAMES_IN_FLIGHT, nullptr);
-    return &texture;
-}
-
-RenderTarget* VulkanContext::createRenderTarget(RenderTargetType type, GraphicsDataFormat format,
-                                                TextureType textureType, uvec4 extent)
+RenderTarget* VulkanContext::createRenderTarget(RenderTargetType type, const TextureDesc& desc)
 {
     VulkanRenderTarget& renderTarget = m_renderTargets.emplace_back();
-    renderTarget.init(m_device, type, format, textureType, extent);
+    renderTarget.init(m_device, type, desc);
     return &renderTarget;
 }
 
@@ -850,8 +704,15 @@ void VulkanContext::render()
                     VkImageLayout newLayout = input.texture->getCategory() == TextureCategory::COLOR
                                                   ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
                                                   : VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+                    LayoutState newLayoutState{.layout = newLayout,
+                                               .layoutStage =
+                                                   converter::convertPipelineStage(pipelineType, input.shaderStage),
+                                               .arrayOffset = input.textureView.arrayOffset,
+                                               .arrayLength = input.textureView.arrayLength,
+                                               .mipLevelOffset = input.textureView.mipLevelOffset,
+                                               .mipLevelCount = input.textureView.mipLevelCount};
                     auto* texture = static_cast<VulkanTexture*>(input.texture);
-                    if (texture->getLayout() != newLayout)
+                    if (!texture->isLayoutCompatible(newLayoutState))
                     {
                         if (texture->getRenderTarget() != nullptr &&
                             texture->getRenderTarget()->getSwapchain() != nullptr &&
@@ -870,8 +731,7 @@ void VulkanContext::render()
                                               vulkan_config::LAYOUT_TO_ACCESS.at(newLayout),
                                               converter::convertPipelineStage(pipelineType, input.shaderStage));
 
-                        texture->setLayout(newLayout);
-                        texture->setLayoutStage(converter::convertPipelineStage(pipelineType, input.shaderStage));
+                        texture->setLayout(newLayoutState);
                     }
                 }
             }
@@ -882,29 +742,36 @@ void VulkanContext::render()
                 if (usesColor(renderTargetUse))
                 {
                     VkImageLayout newLayout = targetInfo.initialColorLayout;
-                    VulkanTexture& texture = targetInfo.renderTarget->getVkColorTexture();
-                    if (texture.getLayout() != newLayout && newLayout != VK_IMAGE_LAYOUT_UNDEFINED)
+                    VkPipelineStageFlags newLayoutStage;
+                    switch (newLayout)
                     {
-                        i32 newLayoutStage;
-                        switch (newLayout)
-                        {
-                        case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
-                            newLayoutStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-                            break;
-                        case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
-                        case VK_IMAGE_LAYOUT_GENERAL:
-                            newLayoutStage = info.pass->getPipelineType() == PipelineType::GRAPHICS
-                                                 ? VK_PIPELINE_STAGE_VERTEX_SHADER_BIT
-                                                 : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-                            break;
-                        case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
-                            newLayoutStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-                            break;
-                        default:
-                            newLayoutStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-                            break;
-                        }
+                    case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+                        newLayoutStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+                        break;
+                    case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+                    case VK_IMAGE_LAYOUT_GENERAL:
+                        newLayoutStage = info.pass->getPipelineType() == PipelineType::GRAPHICS
+                                             ? VK_PIPELINE_STAGE_VERTEX_SHADER_BIT
+                                             : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+                        break;
+                    case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
+                        newLayoutStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+                        break;
+                    default:
+                        newLayoutStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+                        break;
+                    }
 
+                    LayoutState newLayoutState{.layout = newLayout,
+                                               .layoutStage = newLayoutStage,
+                                               .arrayOffset = targetInfo.view.arrayOffset,
+                                               .arrayLength = targetInfo.view.arrayLength,
+                                               .mipLevelOffset = targetInfo.view.mipLevelOffset,
+                                               .mipLevelCount = targetInfo.view.mipLevelCount};
+
+                    VulkanTexture& texture = targetInfo.renderTarget->getVkColorTexture();
+                    if (!texture.isLayoutCompatible(newLayoutState) && newLayout != VK_IMAGE_LAYOUT_UNDEFINED)
+                    {
                         if (targetInfo.renderTarget->getSwapchain() != nullptr &&
                             !targetInfo.renderTarget->getSwapchain()->alreadyWaited() &&
                             std::ranges::find(waitSemaphores,
@@ -916,41 +783,47 @@ void VulkanContext::render()
                             targetInfo.renderTarget->getSwapchain()->setAlreadyWaited();
                         }
 
-                        transitionImageLayout(transitionCommandBuffer, texture, texture.getDefaultView(), newLayout,
+                        transitionImageLayout(transitionCommandBuffer, texture, targetInfo.view, newLayout,
                                               vulkan_config::LAYOUT_TO_ACCESS.at(newLayout), newLayoutStage);
 
-                        texture.setLayout(newLayout);
-                        texture.setLayoutStage(newLayoutStage);
+                        texture.setLayout(newLayoutState);
                     }
                 }
 
                 if (usesDepth(renderTargetUse))
                 {
                     VkImageLayout newLayout = targetInfo.initialDepthLayout;
-                    VulkanTexture& texture = targetInfo.renderTarget->getVkDepthTexture();
-                    if (texture.getLayout() != newLayout && newLayout != VK_IMAGE_LAYOUT_UNDEFINED)
+                    VkPipelineStageFlags newLayoutStage;
+                    switch (newLayout)
                     {
-                        i32 newLayoutStage;
-                        switch (newLayout)
-                        {
-                        case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
-                            newLayoutStage =
-                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-                            break;
-                        case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
-                        case VK_IMAGE_LAYOUT_GENERAL:
-                            newLayoutStage = info.pass->getPipelineType() == PipelineType::GRAPHICS
-                                                 ? VK_PIPELINE_STAGE_VERTEX_SHADER_BIT
-                                                 : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-                            break;
-                        case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
-                            newLayoutStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-                            break;
-                        default:
-                            newLayoutStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-                            break;
-                        }
+                    case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+                        newLayoutStage =
+                            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+                        break;
+                    case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+                    case VK_IMAGE_LAYOUT_GENERAL:
+                        newLayoutStage = info.pass->getPipelineType() == PipelineType::GRAPHICS
+                                             ? VK_PIPELINE_STAGE_VERTEX_SHADER_BIT
+                                             : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+                        break;
+                    case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
+                        newLayoutStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+                        break;
+                    default:
+                        newLayoutStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+                        break;
+                    }
 
+                    LayoutState newLayoutState{.layout = newLayout,
+                                               .layoutStage = newLayoutStage,
+                                               .arrayOffset = targetInfo.view.arrayOffset,
+                                               .arrayLength = targetInfo.view.arrayLength,
+                                               .mipLevelOffset = targetInfo.view.mipLevelOffset,
+                                               .mipLevelCount = targetInfo.view.mipLevelCount};
+
+                    VulkanTexture& texture = targetInfo.renderTarget->getVkDepthTexture();
+                    if (!texture.isLayoutCompatible(newLayoutState) && newLayout != VK_IMAGE_LAYOUT_UNDEFINED)
+                    {
                         if (targetInfo.renderTarget->getSwapchain() != nullptr &&
                             !targetInfo.renderTarget->getSwapchain()->alreadyWaited() &&
                             std::ranges::find(waitSemaphores,
@@ -964,8 +837,7 @@ void VulkanContext::render()
                         transitionImageLayout(transitionCommandBuffer, texture, texture.getDefaultView(), newLayout,
                                               vulkan_config::LAYOUT_TO_ACCESS.at(newLayout), newLayoutStage);
 
-                        texture.setLayout(newLayout);
-                        texture.setLayoutStage(newLayoutStage);
+                        texture.setLayout(newLayoutState);
                     }
                 }
             }
@@ -975,8 +847,16 @@ void VulkanContext::render()
                 if (output.type == RenderPassReference::Type::TEXTURE)
                 {
                     VkImageLayout newLayout = VK_IMAGE_LAYOUT_GENERAL;
+                    LayoutState newLayoutState{.layout = newLayout,
+                                               .layoutStage =
+                                                   converter::convertPipelineStage(pipelineType, output.shaderStage),
+                                               .arrayOffset = output.textureView.arrayOffset,
+                                               .arrayLength = output.textureView.arrayLength,
+                                               .mipLevelOffset = output.textureView.mipLevelOffset,
+                                               .mipLevelCount = output.textureView.mipLevelCount};
+
                     auto* texture = static_cast<VulkanTexture*>(output.texture);
-                    if (texture->getLayout() != newLayout)
+                    if (!texture->isLayoutCompatible(newLayoutState))
                     {
                         if (texture->getRenderTarget() != nullptr &&
                             texture->getRenderTarget()->getSwapchain() != nullptr &&
@@ -994,8 +874,7 @@ void VulkanContext::render()
                                               vulkan_config::LAYOUT_TO_ACCESS.at(newLayout),
                                               converter::convertPipelineStage(pipelineType, output.shaderStage));
 
-                        texture->setLayout(newLayout);
-                        texture->setLayoutStage(converter::convertPipelineStage(pipelineType, output.shaderStage));
+                        texture->setLayout(newLayoutState);
                     }
                 }
             }
@@ -1041,8 +920,12 @@ void VulkanContext::render()
                 transitionCommandBuffer, texture, texture.getDefaultView(), VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                 vulkan_config::LAYOUT_TO_ACCESS.at(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR), VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
 
-            texture.setLayout(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-            texture.setLayoutStage(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
+            texture.setLayout(LayoutState{.layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                                          .layoutStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                          .arrayOffset = 0,
+                                          .arrayLength = 1,
+                                          .mipLevelOffset = 0,
+                                          .mipLevelCount = 1});
 
             m_graphicsCommandPool.endSingleTimeCommand(transitionCommandBuffer);
         }
@@ -1172,6 +1055,148 @@ void VulkanContext::createSampler(const SamplerSettings& settings)
         log::func::fatal("Failed to create sampler!");
     }
     m_samplers.push_back({.settings = settings, .sampler = sampler});
+}
+
+Texture* VulkanContext::createTexture(u32 width, u32 height, GraphicsDataFormat format, u32 mipLevelCount,
+                                      u32 texelSize, const void* texels)
+{
+    VulkanTexture& texture = m_textures.emplace_back();
+
+    auto size = static_cast<u64>(width) * static_cast<u64>(height) * static_cast<u64>(texelSize);
+    VkFormat vkFormat = converter::convertDataFormat(format);
+    VkImage image = nullptr;
+    VkDeviceMemory memory = nullptr;
+
+    m_stagingBuffer.init(m_device, BufferType::STATIC, size, HU_BUFFER_USAGE_UNDEFINED,
+                         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, texels);
+
+    VkImageCreateInfo imageInfo{};
+    imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    imageInfo.imageType = VK_IMAGE_TYPE_2D;
+    imageInfo.extent.width = width;
+    imageInfo.extent.height = height;
+    imageInfo.extent.depth = 1;
+    imageInfo.mipLevels = mipLevelCount;
+    imageInfo.arrayLayers = 1;
+    imageInfo.format = vkFormat;
+    imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+    imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (mipLevelCount > 1)
+    {
+        imageInfo.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    }
+    imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+    imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+    if (vkCreateImage(m_device.getLogical(), &imageInfo, nullptr, &image) != VK_SUCCESS)
+    {
+        log::func::fatal("Failed to create image!");
+    }
+
+    VkMemoryRequirements memRequirements;
+    vkGetImageMemoryRequirements(m_device.getLogical(), image, &memRequirements);
+
+    VkMemoryAllocateInfo allocInfo{};
+    allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocInfo.allocationSize = memRequirements.size;
+    allocInfo.memoryTypeIndex =
+        m_device.findMemoryType(memRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+
+    if (vkAllocateMemory(m_device.getLogical(), &allocInfo, nullptr, &memory) != VK_SUCCESS)
+    {
+        log::func::fatal("Failed to allocate image memory!");
+    }
+
+    vkBindImageMemory(m_device.getLogical(), image, memory, 0);
+
+    VkCommandBuffer commandBuffer = m_graphicsCommandPool.beginSingleTimeCommand();
+
+    transitionImageLayout(commandBuffer, image, vkFormat, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_NONE, VK_ACCESS_TRANSFER_WRITE_BIT,
+                          VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+
+    VkBufferImageCopy region{};
+    region.bufferOffset = 0;
+    region.bufferRowLength = 0;
+    region.bufferImageHeight = 0;
+    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.imageSubresource.mipLevel = 0;
+    region.imageSubresource.baseArrayLayer = 0;
+    region.imageSubresource.layerCount = 1;
+    region.imageOffset = {.x = 0, .y = 0, .z = 0};
+    region.imageExtent = {.width = width, .height = height, .depth = 1};
+
+    vkCmdCopyBufferToImage(commandBuffer, m_stagingBuffer.get(), image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                           &region);
+
+    // Generate data for mipmaps
+    if (mipLevelCount > 1)
+    {
+        VkFormatProperties formatProperties;
+        vkGetPhysicalDeviceFormatProperties(m_device.getPhysical(), vkFormat, &formatProperties);
+        if (!(formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT))
+        {
+            log::func::error("Texture image format ({}) does not support linear blitting", static_cast<u32>(vkFormat));
+            return nullptr;
+        }
+
+        VkImageMemoryBarrier barrier{};
+        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.image = image;
+        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        barrier.subresourceRange.baseArrayLayer = 0;
+        barrier.subresourceRange.layerCount = 1;
+        barrier.subresourceRange.levelCount = 1;
+
+        i32 mipWidth = width;
+        i32 mipHeight = height;
+
+        for (u32 i = 1; i < mipLevelCount; i++)
+        {
+            // Transition mip (i - 1) from TRANSFER_DST to TRANSFER_SRC
+            barrier.subresourceRange.baseMipLevel = i - 1;
+            barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+
+            vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+                                 nullptr, 0, nullptr, 1, &barrier);
+
+            // Blit from mip (i - 1) to mip (i)
+            VkImageBlit blit{};
+            blit.srcOffsets[0] = {0, 0, 0};
+            blit.srcOffsets[1] = {mipWidth, mipHeight, 1};
+            blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            blit.srcSubresource.mipLevel = i - 1;
+            blit.srcSubresource.baseArrayLayer = 0;
+            blit.srcSubresource.layerCount = 1;
+
+            blit.dstOffsets[0] = {0, 0, 0};
+            blit.dstOffsets[1] = {std::max(mipWidth / 2, 1), std::max(mipHeight / 2, 1), 1};
+            blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            blit.dstSubresource.mipLevel = i;
+            blit.dstSubresource.baseArrayLayer = 0;
+            blit.dstSubresource.layerCount = 1;
+
+            vkCmdBlitImage(commandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+
+            mipWidth /= 2;
+            mipHeight /= 2;
+        }
+    }
+
+    m_graphicsCommandPool.endSingleTimeCommand(commandBuffer);
+
+    m_stagingBuffer.cleanup();
+
+    texture.init(m_device, width, height, format, mipLevelCount, vkFormat, image, memory);
+    return &texture;
 }
 
 void VulkanContext::submitGraphicsQueue(std::vector<CommandBuffer> commandBuffers, u32 batchIndex)
@@ -1402,8 +1427,8 @@ void VulkanContext::transitionImageLayout(VkCommandBuffer commandBuffer, VulkanT
     barrier.srcAccessMask = vulkan_config::LAYOUT_TO_ACCESS.at(texture.getLayout());
     barrier.dstAccessMask = dstAccessMask;
     barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    barrier.subresourceRange.baseMipLevel = 0;
-    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.baseMipLevel = view.mipLevelOffset;
+    barrier.subresourceRange.levelCount = view.mipLevelCount;
     barrier.subresourceRange.baseArrayLayer = view.arrayOffset;
     barrier.subresourceRange.layerCount = view.arrayLength;
 

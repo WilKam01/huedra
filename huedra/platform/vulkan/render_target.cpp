@@ -22,26 +22,35 @@ void VulkanRenderTarget::init(Device& device, VulkanSwapchain& swapchain, VkForm
 
     if (swapchain.renderDepth())
     {
-        m_depthTexture.init(device, TextureCategory::DEPTH, GraphicsDataFormat::UNDEFINED, TextureType::TEX_2D,
-                            uvec4(extent.width, extent.height, 1, 1), m_imageCount, this);
+        m_depthTexture.init(device, TextureCategory::DEPTH,
+                            TextureDesc{.format = GraphicsDataFormat::UNDEFINED,
+                                        .type = TextureType::TEX_2D,
+                                        .extent = uvec3(extent.width, extent.height, 1),
+                                        .arrayLength = 1,
+                                        .mipLevelCount = 1},
+                            m_imageCount, this);
     }
 }
 
-void VulkanRenderTarget::init(Device& device, RenderTargetType type, GraphicsDataFormat format, TextureType textureType,
-                              uvec4 extent)
+void VulkanRenderTarget::init(Device& device, RenderTargetType type, const TextureDesc& desc)
 {
-    RenderTarget::init(type, format, uvec3(extent.width, extent.height, extent.depth));
+    RenderTarget::init(type, desc.format, desc.extent);
     m_device = &device;
     m_swapchain = nullptr;
     m_imageCount = GraphicsManager::MAX_FRAMES_IN_FLIGHT;
 
     if (type == RenderTargetType::COLOR || type == RenderTargetType::COLOR_AND_DEPTH)
     {
-        m_texture.init(device, TextureCategory::COLOR, format, textureType, extent, m_imageCount, this);
+        m_texture.init(device, TextureCategory::COLOR, desc, m_imageCount, this);
     }
     if (type == RenderTargetType::DEPTH || type == RenderTargetType::COLOR_AND_DEPTH)
     {
-        m_depthTexture.init(device, TextureCategory::DEPTH, GraphicsDataFormat::UNDEFINED, textureType, extent,
+        m_depthTexture.init(device, TextureCategory::DEPTH,
+                            TextureDesc{.format = GraphicsDataFormat::UNDEFINED,
+                                        .type = desc.type,
+                                        .extent = desc.extent,
+                                        .arrayLength = desc.arrayLength,
+                                        .mipLevelCount = 1},
                             m_imageCount, this);
     }
 }

@@ -130,7 +130,7 @@ void WaylandConfig::updateCursor(bool override)
     // If we should pick next frame, but if it's only one frame, then theres no point in animating
     if (cursorAnimTimer.passedInterval(cursorAnimDelay) && cursorNumberOfFrames > 1)
     {
-        override = true;
+        override = cursorAnimDelay != 0; // If theres no animation, then it should no override
     }
 
     // Cannot set window mouse is not within one of the windows

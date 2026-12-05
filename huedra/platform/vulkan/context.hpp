@@ -31,11 +31,10 @@ public:
     void removeSwapchain(u64 index) override;
 
     Buffer* createBuffer(BufferType type, BufferUsageFlags usage, u64 size, void* data) override;
-    Texture* createTexture(const TextureData& textureData) override;
-    Texture* createTexture(const HdrTextureData& textureData) override;
-    Texture* createTexture(GraphicsDataFormat format, TextureType textureType, uvec4 extent) override;
-    RenderTarget* createRenderTarget(RenderTargetType type, GraphicsDataFormat format, TextureType textureType,
-                                     uvec4 extent) override;
+    Texture* createTexture(const TextureData& textureData, u32 mipLevelCount) override;
+    Texture* createTexture(const HdrTextureData& textureData, u32 mipLevelCount) override;
+    Texture* createTexture(const TextureDesc& desc) override;
+    RenderTarget* createRenderTarget(RenderTargetType type, const TextureDesc& desc) override;
 
     void removeBuffer(Buffer* buffer) override;
     void removeTexture(Texture* texture) override;
@@ -57,6 +56,8 @@ private:
 
     void createDescriptorHandlers(const RenderPassBuilder& builder, PassInfo& passInfo);
     void createSampler(const SamplerSettings& settings);
+    Texture* createTexture(u32 width, u32 height, GraphicsDataFormat format, u32 mipLevelCount, u32 texelSize,
+                           const void* texels);
 
     void submitGraphicsQueue(std::vector<CommandBuffer> commandBuffers, u32 batchIndex);
     void submitComputeQueue(std::vector<CommandBuffer> commandBuffers, u32 batchIndex);

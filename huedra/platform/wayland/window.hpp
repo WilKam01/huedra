@@ -1,6 +1,7 @@
 #pragma once
 
 #include "huedra/core/input/keys.hpp"
+#include "huedra/core/timer.hpp"
 #include "huedra/window/window.hpp"
 
 #include <viewporter-client-protocol.h>
@@ -55,6 +56,9 @@ private:
     u32 m_lastPointerSerial{0};
     uvec2 m_lastScreenSize;
     bool m_graphicsManagerInitialized{false};
+
+    Timer m_updateTimer; // To stop spam sending to wayland compositor on changing parameters (like title)
+    std::string m_currentTitle;
 
     // Per window
     wl_surface* m_mainSurface{nullptr};

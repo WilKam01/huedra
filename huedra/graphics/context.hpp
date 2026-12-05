@@ -30,11 +30,10 @@ public:
     virtual void removeSwapchain(u64 index) = 0;
 
     virtual Buffer* createBuffer(BufferType type, BufferUsageFlags usage, u64 size, void* data) = 0;
-    virtual Texture* createTexture(const TextureData& textureData) = 0;
-    virtual Texture* createTexture(const HdrTextureData& textureData) = 0;
-    virtual Texture* createTexture(GraphicsDataFormat format, TextureType textureType, uvec4 extent) = 0;
-    virtual RenderTarget* createRenderTarget(RenderTargetType type, GraphicsDataFormat format, TextureType textureType,
-                                             uvec4 extent) = 0;
+    virtual Texture* createTexture(const TextureData& textureData, u32 mipLevelCount) = 0;
+    virtual Texture* createTexture(const HdrTextureData& textureData, u32 mipLevelCount) = 0;
+    virtual Texture* createTexture(const TextureDesc& desc) = 0;
+    virtual RenderTarget* createRenderTarget(RenderTargetType type, const TextureDesc& desc) = 0;
 
     virtual void removeBuffer(Buffer* buffer) = 0;
     virtual void removeTexture(Texture* texture) = 0;

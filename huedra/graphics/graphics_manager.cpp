@@ -61,7 +61,7 @@ Ref<Buffer> GraphicsManager::createBuffer(BufferType type, u32 usage, u64 size, 
     return Ref<Buffer>(m_context->createBuffer(type, static_cast<BufferUsageFlags>(usage), size, data));
 }
 
-Ref<Texture> GraphicsManager::createTexture(const TextureData& textureData)
+Ref<Texture> GraphicsManager::createTexture(const TextureData& textureData, u32 mipLevelCount)
 {
     if (textureData.width == 0 || textureData.height == 0)
     {
@@ -78,10 +78,19 @@ Ref<Texture> GraphicsManager::createTexture(const TextureData& textureData)
         log::func::error("Could not create texture, invalid texture data provided");
         return Ref<Texture>(nullptr);
     }
-    return Ref<Texture>(m_context->createTexture(textureData));
+    u32 maxMipLevels = std::floor(std::log2(std::max(textureData.width, textureData.height))) + 1;
+    u32 actualMipLevels = mipLevelCount == MAX_MIP_LEVELS ? maxMipLevels : mipLevelCount;
+    if (actualMipLevels == 0 || actualMipLevels > maxMipLevels)
+    {
+        log::func::error("Could not create texture, mip level count out of range, [1..{}] allowed, got {}",
+                         maxMipLevels, actualMipLevels);
+        return Ref<Texture>(nullptr);
+    }
+
+    return Ref<Texture>(m_context->createTexture(textureData, actualMipLevels));
 }
 
-Ref<Texture> GraphicsManager::createTexture(const HdrTextureData& textureData)
+Ref<Texture> GraphicsManager::createTexture(const HdrTextureData& textureData, u32 mipLevelCount)
 {
     if (textureData.width == 0 || textureData.height == 0)
     {
@@ -98,47 +107,68 @@ Ref<Texture> GraphicsManager::createTexture(const HdrTextureData& textureData)
         log::func::error("Could not create texture, invalid texture data provided");
         return Ref<Texture>(nullptr);
     }
-    return Ref<Texture>(m_context->createTexture(textureData));
-}
-
-Ref<Texture> GraphicsManager::createTexture(GraphicsDataFormat format, TextureType textureType, uvec3 extent,
-                                            u32 arrayLength)
-{
-    bool depthRequired{textureType == TextureType::TEX_1D_ARRAY || textureType == TextureType::TEX_2D_ARRAY ||
-                       textureType == TextureType::TEX_CUBE_ARRAY || textureType == TextureType::TEX_3D};
-    if (extent.width == 0 || extent.height == 0 || (extent.depth == 0 && depthRequired))
+    u32 maxMipLevels = std::floor(std::log2(std::max(textureData.width, textureData.height))) + 1;
+    u32 actualMipLevels = mipLevelCount == MAX_MIP_LEVELS ? maxMipLevels : mipLevelCount;
+    if (actualMipLevels == 0 || actualMipLevels > maxMipLevels)
     {
-        log::func::error("Could not create render target, extent is not valid: {}", extent);
+        log::func::error("Could not create texture, mip level count out of range, [1..{}] allowed, got {}",
+                         maxMipLevels, actualMipLevels);
         return Ref<Texture>(nullptr);
     }
-    if (format == GraphicsDataFormat::UNDEFINED)
+
+    return Ref<Texture>(m_context->createTexture(textureData, mipLevelCount));
+}
+
+Ref<Texture> GraphicsManager::createTexture(TextureDesc desc)
+{
+    bool depthRequired{desc.type == TextureType::TEX_1D_ARRAY || desc.type == TextureType::TEX_2D_ARRAY ||
+                       desc.type == TextureType::TEX_CUBE_ARRAY || desc.type == TextureType::TEX_3D};
+    if (desc.extent.width == 0 || desc.extent.height == 0 || (desc.extent.depth == 0 && depthRequired))
+    {
+        log::func::error("Could not create render target, extent is not valid: {}", desc.extent);
+        return Ref<Texture>(nullptr);
+    }
+    if (desc.format == GraphicsDataFormat::UNDEFINED)
     {
         log::func::error("Could not create render target, format has be defined");
         return Ref<Texture>(nullptr);
     }
+    u32 maxMipLevels = std::floor(std::log2(std::max(desc.extent.width, desc.extent.height))) + 1;
+    desc.mipLevelCount = desc.mipLevelCount == MAX_MIP_LEVELS ? maxMipLevels : desc.mipLevelCount;
+    if (desc.mipLevelCount == 0 || desc.mipLevelCount > maxMipLevels)
+    {
+        log::func::error("Could not create texture, mip level count out of range, [1..{}] allowed, got {}",
+                         maxMipLevels, desc.mipLevelCount);
+        return Ref<Texture>(nullptr);
+    }
 
-    return Ref<Texture>(
-        m_context->createTexture(format, textureType, uvec4(extent.width, extent.height, extent.depth, arrayLength)));
+    return Ref<Texture>(m_context->createTexture(desc));
 }
 
-Ref<RenderTarget> GraphicsManager::createRenderTarget(RenderTargetType type, GraphicsDataFormat format,
-                                                      TextureType textureType, uvec3 extent, u32 arrayLength)
+Ref<RenderTarget> GraphicsManager::createRenderTarget(RenderTargetType type, TextureDesc desc)
 {
-    bool depthRequired{textureType == TextureType::TEX_1D_ARRAY || textureType == TextureType::TEX_2D_ARRAY ||
-                       textureType == TextureType::TEX_CUBE_ARRAY || textureType == TextureType::TEX_3D};
-    if (extent.width == 0 || extent.height == 0 || (extent.depth == 0 && depthRequired))
+    bool depthRequired{desc.type == TextureType::TEX_1D_ARRAY || desc.type == TextureType::TEX_2D_ARRAY ||
+                       desc.type == TextureType::TEX_CUBE_ARRAY || desc.type == TextureType::TEX_3D};
+    if (desc.extent.width == 0 || desc.extent.height == 0 || (desc.extent.depth == 0 && depthRequired))
     {
-        log::func::error("Could not create render target, extent is not valid: {}", extent);
+        log::func::error("Could not create render target, extent is not valid: {}", desc.extent);
         return Ref<RenderTarget>(nullptr);
     }
-    if (format == GraphicsDataFormat::UNDEFINED)
+    if (desc.format == GraphicsDataFormat::UNDEFINED)
     {
         log::func::error("Could not create render target, format has be defined");
         return Ref<RenderTarget>(nullptr);
     }
+    u32 maxMipLevels = std::floor(std::log2(std::max(desc.extent.width, desc.extent.height))) + 1;
+    desc.mipLevelCount = desc.mipLevelCount == MAX_MIP_LEVELS ? maxMipLevels : desc.mipLevelCount;
+    if (desc.mipLevelCount == 0 || desc.mipLevelCount > maxMipLevels)
+    {
+        log::func::error("Could not create texture, mip level count out of range, [1..{}] allowed, got {}",
+                         maxMipLevels, desc.mipLevelCount);
+        return Ref<RenderTarget>(nullptr);
+    }
 
-    return Ref<RenderTarget>(m_context->createRenderTarget(
-        type, format, textureType, uvec4(extent.width, extent.height, extent.depth, arrayLength)));
+    return Ref<RenderTarget>(m_context->createRenderTarget(type, desc));
 }
 
 ShaderModule GraphicsManager::createShaderModule(std::string_view name, const u8* sourceCode, u64 sourceCodeLength)

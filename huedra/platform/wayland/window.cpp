@@ -31,6 +31,7 @@ bool WindowWayland::init(std::string_view title, const WindowInput& input, wl_di
     m_display = wlDisplay;
     m_backgroundBuffer = backgroundBuffer;
     m_graphicsManagerInitialized = graphicsManagerInitialized;
+    m_updateTimer.init();
 
     m_mainSurface = wl_compositor_create_surface(wlCompositor);
     if (!m_mainSurface)
@@ -68,6 +69,7 @@ bool WindowWayland::init(std::string_view title, const WindowInput& input, wl_di
 
     xdg_toplevel_set_title(m_xdgToplevel, title.data());
     xdg_toplevel_set_app_id(m_xdgToplevel, title.data());
+    m_currentTitle = title;
 
     // Add standard window decoration
     m_zxdgToplevelDecoration = zxdg_decoration_manager_v1_get_toplevel_decoration(zxdgDecorationManager, m_xdgToplevel);
@@ -88,7 +90,21 @@ void WindowWayland::cleanup()
     Window::cleanup();
 }
 
-bool WindowWayland::update() { return !shouldClose(); }
+bool WindowWayland::update()
+{
+    m_updateTimer.update();
+    if (m_updateTimer.passedInterval(50 * constants::MILLISECONDS_TO_NANO))
+    {
+        // Update window properties
+        if (m_currentTitle != getTitle())
+        {
+            xdg_toplevel_set_title(m_xdgToplevel, getTitle().c_str());
+            xdg_toplevel_set_app_id(m_xdgToplevel, getTitle().c_str());
+            m_currentTitle = getTitle();
+        }
+    }
+    return !shouldClose();
+}
 
 bool WindowWayland::isWithinBounds(ivec2 position, i32 margin) const
 {
@@ -119,12 +135,7 @@ ivec2 WindowWayland::getRelativeScreenPosition(ivec2 position) const
     return ivec2(0);
 }
 
-void WindowWayland::setTitle(std::string_view title)
-{
-    xdg_toplevel_set_title(m_xdgToplevel, title.data());
-    xdg_toplevel_set_app_id(m_xdgToplevel, title.data());
-    updateTitle(title);
-}
+void WindowWayland::setTitle(std::string_view title) { updateTitle(title); }
 
 void WindowWayland::setResolution(uvec2 resolution)
 {

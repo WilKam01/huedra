@@ -424,8 +424,6 @@ bool WindowManager::update()
         wl_display_cancel_read(wlConfig.wlDisplay);
     }
 
-    usleep(1);
-
     bool resetMousePos{true};
 #elif defined(X11)
     if ((global::input.getMouseMode() == MouseMode::LOCKED || global::input.getMouseMode() == MouseMode::CONFINED) &&
@@ -913,7 +911,6 @@ bool WindowManager::update()
         }
         free(event);
     }
-    usleep(1);
 #endif
 
 #if defined(WIN32) || defined(COCOA)

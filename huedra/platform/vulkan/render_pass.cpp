@@ -175,11 +175,23 @@ void VulkanRenderPass::end(VkCommandBuffer commandBuffer)
         {
             if (usesColor(m_builder.getRenderTargetUse()))
             {
-                info.renderTarget->getVkColorTexture().setLayout(info.finalColorLayout);
+                info.renderTarget->getVkColorTexture().setLayout(
+                    LayoutState{.layout = info.finalColorLayout,
+                                .layoutStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                .arrayOffset = info.view.arrayOffset,
+                                .arrayLength = info.view.arrayLength,
+                                .mipLevelOffset = info.view.mipLevelOffset,
+                                .mipLevelCount = info.view.mipLevelCount});
             }
             if (usesDepth(m_builder.getRenderTargetUse()))
             {
-                info.renderTarget->getVkDepthTexture().setLayout(info.finalDepthLayout);
+                info.renderTarget->getVkDepthTexture().setLayout(
+                    LayoutState{.layout = info.finalDepthLayout,
+                                .layoutStage = VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                                .arrayOffset = info.view.arrayOffset,
+                                .arrayLength = info.view.arrayLength,
+                                .mipLevelOffset = info.view.mipLevelOffset,
+                                .mipLevelCount = info.view.mipLevelCount});
             }
         }
     }

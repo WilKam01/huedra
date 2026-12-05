@@ -35,7 +35,9 @@ Ref<huedra::Texture> renderToCubeMap()
     Ref<huedra::Texture> hdrTexture = huedra::global::graphicsManager.createTexture(hdrData);
 
     Ref<huedra::Texture> cubeMap = huedra::global::graphicsManager.createTexture(
-        huedra::GraphicsDataFormat::RGBA_16_FLOAT, huedra::TextureType::TEX_CUBE, huedra::uvec3(2048, 2048, 1));
+        huedra::TextureDesc{.format = huedra::GraphicsDataFormat::RGBA_16_FLOAT,
+                            .type = huedra::TextureType::TEX_CUBE,
+                            .extent = huedra::uvec3(2048, 2048, 1)});
 
     huedra::PipelineBuilder pipeline;
     pipeline.init(huedra::PipelineType::COMPUTE)

@@ -150,8 +150,9 @@ int main()
     for (auto& gBuffer : gBuffers)
     {
         gBuffer = global::graphicsManager.createRenderTarget(
-            RenderTargetType::COLOR_AND_DEPTH, window->getRenderTarget()->getFormat(), TextureType::TEX_2D,
-            window->getRenderTarget()->getExtent());
+            RenderTargetType::COLOR_AND_DEPTH, TextureDesc{.format = window->getRenderTarget()->getFormat(),
+                                                           .type = TextureType::TEX_2D,
+                                                           .extent = window->getRenderTarget()->getExtent()});
     }
 
     PipelineBuilder computeBuilder;
@@ -396,8 +397,10 @@ int main()
                 {
                     global::graphicsManager.removeRenderTarget(gBuffer);
                     gBuffer = global::graphicsManager.createRenderTarget(
-                        RenderTargetType::COLOR_AND_DEPTH, window->getRenderTarget()->getFormat(), TextureType::TEX_2D,
-                        window->getRenderTarget()->getExtent());
+                        RenderTargetType::COLOR_AND_DEPTH,
+                        TextureDesc{.format = window->getRenderTarget()->getFormat(),
+                                    .type = TextureType::TEX_2D,
+                                    .extent = window->getRenderTarget()->getExtent()});
                 }
                 windowRenderTargetSize = window->getRenderTarget()->getExtent2D();
 

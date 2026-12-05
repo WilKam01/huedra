@@ -11,6 +11,16 @@ namespace huedra {
 
 class VulkanRenderTarget;
 
+struct LayoutState
+{
+    VkImageLayout layout{VK_IMAGE_LAYOUT_UNDEFINED};
+    VkPipelineStageFlags layoutStage{VK_PIPELINE_STAGE_NONE};
+    u32 arrayOffset{0};
+    u32 arrayLength{1};
+    u32 mipLevelOffset{0};
+    u32 mipLevelCount{1};
+};
+
 class VulkanTexture : public Texture
 {
 public:
@@ -22,10 +32,9 @@ public:
     VulkanTexture(VulkanTexture&& rhs) = default;
     VulkanTexture& operator=(VulkanTexture&& rhs) = default;
 
-    void init(Device& device, u32 width, u32 height, GraphicsDataFormat dataFormat, VkFormat format, VkImage image,
-              VkDeviceMemory memory); // Static texture
-    void init(Device& device, TextureCategory category, GraphicsDataFormat format, TextureType textureType,
-              uvec4 extent, u32 imageCount,
+    void init(Device& device, u32 width, u32 height, GraphicsDataFormat dataFormat, u32 mipLevelCount, VkFormat format,
+              VkImage image, VkDeviceMemory memory); // Static texture
+    void init(Device& device, TextureCategory category, const TextureDesc& desc, u32 imageCount,
               VulkanRenderTarget* renderTarget); // Render target texture (or custom texture)
     void init(Device& device, std::vector<VkImage> images, VkFormat format, VkExtent2D extent,
               VulkanRenderTarget& renderTarget); // Render target texture with swap chain
@@ -34,13 +43,13 @@ public:
     VkImage get() const { return m_images[getIndex()]; }
     VkImageView getView(TextureView view) { return getImageView(view, getIndex()); }
     VkImageView getView(TextureView view, u32 index) { return getImageView(view, index); }
-    VkImageLayout getLayout() const { return m_imageLayouts[getIndex()]; }
-    VkPipelineStageFlags getLayoutStage() const { return m_layoutStages[getIndex()]; }
+    VkImageLayout getLayout() const { return m_imageLayouts[getIndex()].layout; }
+    VkPipelineStageFlags getLayoutStage() const { return m_imageLayouts[getIndex()].layoutStage; }
     VulkanRenderTarget* getRenderTarget() const { return m_renderTarget; }
     VkFormat getFormat() const { return m_format; }
 
-    void setLayout(VkImageLayout layout) { m_imageLayouts[getIndex()] = layout; }
-    void setLayoutStage(VkPipelineStageFlags stage) { m_layoutStages[getIndex()] = stage; }
+    void setLayout(const LayoutState& layout) { m_imageLayouts[getIndex()] = layout; }
+    bool isLayoutCompatible(const LayoutState& desiredLayout);
 
 private:
     u32 getIndex() const;
@@ -57,8 +66,7 @@ private:
     std::vector<VkImage> m_images;
     std::vector<VkDeviceMemory> m_memories;
     std::map<TextureView, std::vector<VkImageView>> m_imageViews;
-    std::vector<VkImageLayout> m_imageLayouts;
-    std::vector<VkPipelineStageFlags> m_layoutStages;
+    std::vector<LayoutState> m_imageLayouts;
 };
 
 } // namespace huedra

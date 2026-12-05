@@ -235,6 +235,7 @@ RenderPassBuilder& RenderPassBuilder::addRenderTarget(Ref<RenderTarget> renderTa
     default:
         break;
     }
+    view.mipLevelCount = 1; // Only one mip level can be used when rendering
 
     return addRenderTarget(renderTarget, view, clearColor);
 }
@@ -259,6 +260,7 @@ RenderPassBuilder& RenderPassBuilder::addRenderTarget(Ref<RenderTarget> renderTa
     {
         return *this;
     }
+    view.value().mipLevelCount = 1; // Only one mip can be used when rendering
 
     return addRenderTarget(renderTarget, view.value(), clearColor);
 }
@@ -301,6 +303,12 @@ RenderPassBuilder& RenderPassBuilder::addRenderTarget(Ref<RenderTarget> renderTa
     std::optional<TextureView> validatedView = validateView(view, texture);
     if (!validatedView.has_value())
     {
+        return *this;
+    }
+
+    if (validatedView.value().mipLevelCount != 1)
+    {
+        log::func::error("Multiple mip levels are not supported for render targets, use 1 instead");
         return *this;
     }
 
@@ -452,6 +460,20 @@ std::optional<TextureView> RenderPassBuilder::validateView(TextureType viewType,
 
 std::optional<TextureView> RenderPassBuilder::validateView(TextureView view, Ref<Texture> texture)
 {
+    if (view.mipLevelCount == MAX_MIP_LEVELS)
+    {
+        view.mipLevelCount = texture->getMipLevelCount();
+    }
+
+    if (view.mipLevelOffset + view.mipLevelCount > texture->getMipLevelCount())
+    {
+        log::func::error(
+            "Incompatible texture view type, mip level range (offset={}, count={}) outside of {} count: {}",
+            view.mipLevelOffset, view.mipLevelCount, TEXTURE_TYPE_NAMES[static_cast<u32>(texture->getType())],
+            texture->getMipLevelCount());
+        return std::nullopt;
+    }
+
     switch (texture->getType())
     {
     case TextureType::TEX_1D:

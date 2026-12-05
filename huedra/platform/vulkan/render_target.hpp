@@ -21,7 +21,7 @@ public:
     VulkanRenderTarget& operator=(VulkanRenderTarget&& rhs) = default;
 
     void init(Device& device, VulkanSwapchain& swapchain, VkFormat format, VkExtent2D extent);
-    void init(Device& device, RenderTargetType type, GraphicsDataFormat format, TextureType textureType, uvec4 extent);
+    void init(Device& device, RenderTargetType type, const TextureDesc& desc);
     void cleanup();
 
     Ref<Texture> getColorTexture() override;
